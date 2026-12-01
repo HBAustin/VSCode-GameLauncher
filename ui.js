@@ -210,6 +210,7 @@
     const library = document.getElementById('library');
     const wrapper = document.getElementById('contentWrapper');
     const detail = document.getElementById('detail-panel');
+    const sidebarViews = [...document.querySelectorAll('[data-library-view]')];
 
     let pane = null;
     let heading = null;
@@ -219,6 +220,7 @@
     let lhLauncherFilter = null;
     let lhSort = null;
     let lhHeadingFilters = null;
+    let lhViewToggle = null;
     if (library && library.parentElement) {
         pane = document.createElement('div');
         pane.className = 'library-pane';
@@ -280,12 +282,44 @@
         lhSort = document.createElement('span');
         lhSort.className = 'lh-sort';
         lhSort.id = 'lhSort';
+        lhViewToggle = document.createElement('div');
+        lhViewToggle.className = 'lh-view-toggle';
+        lhViewToggle.setAttribute('role', 'group');
+        lhViewToggle.setAttribute('aria-label', 'Library layout');
+        const layoutButtons = [
+            { layout: 'grid', label: 'Grid view', index: 12, path: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>' },
+            { layout: 'list', label: 'List view', index: 13, path: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".7"/><circle cx="4.5" cy="12" r=".7"/><circle cx="4.5" cy="18" r=".7"/>' }
+        ];
+        layoutButtons.forEach(({ layout, label, index, path }) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'lh-view-button';
+            button.dataset.layout = layout;
+            button.dataset.headerIdx = String(index);
+            button.title = label;
+            button.setAttribute('aria-label', label);
+            button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
+            button.addEventListener('click', () => {
+                document.dispatchEvent(new CustomEvent('hb-library-layout-changed', { detail: layout }));
+            });
+            lhViewToggle.appendChild(button);
+        });
+        const syncLayoutButtons = () => {
+            const current = root.dataset.libraryLayout || 'grid';
+            lhViewToggle.querySelectorAll('.lh-view-button').forEach((button) => {
+                const active = button.dataset.layout === current;
+                button.classList.toggle('is-active', active);
+                button.setAttribute('aria-pressed', String(active));
+            });
+        };
+        document.addEventListener('hb-library-layout-changed', syncLayoutButtons);
+        syncLayoutButtons();
         const titleGroup = document.createElement('div');
         titleGroup.className = 'lh-title-group';
         titleGroup.append(lhTitle, lhCount);
         const headingTop = document.createElement('div');
         headingTop.className = 'lh-heading-top';
-        headingTop.append(titleGroup, lhSort);
+        headingTop.append(titleGroup, lhSort, lhViewToggle);
         lhHeadingFilters = document.createElement('div');
         lhHeadingFilters.className = 'lh-heading-filters';
         lhHeadingFilters.append(lhFilter, lhLauncherFilter);
@@ -314,10 +348,49 @@
             const title = card.querySelector('.list-title');
             if (title && card.title !== title.textContent) card.title = title.textContent;
         });
-        if (lhTitle) lhTitle.textContent = 'Your games';
+        const view = root.dataset.libraryView || 'all';
+        if (lhTitle) {
+            lhTitle.textContent = view === 'favorites' ? 'Favorites'
+                : view === 'recent' ? 'Recently played' : 'All games';
+        }
         if (lhCount) lhCount.textContent = String(n).padStart(2, '0');
+        const favoritesCount = document.getElementById('sidebarFavoritesCount');
+        if (favoritesCount && typeof gameData !== 'undefined') {
+            const count = Object.values(gameData).filter((game) => game?.favorite).length;
+            favoritesCount.textContent = count ? String(count) : '';
+        }
     }
     updateFilterButton();
+    sidebarViews.forEach((button) => {
+        const active = button.dataset.libraryView === (root.dataset.libraryView || 'all');
+        button.classList.toggle('is-active', active);
+        if (active) button.setAttribute('aria-current', 'page');
+        else button.removeAttribute('aria-current');
+        button.addEventListener('click', () => {
+            const view = button.dataset.libraryView;
+            root.dataset.libraryView = view;
+            if (view === 'recent' && sortControl) {
+                const select = sortControl.querySelector('select');
+                if (select) select.value = 'recent';
+                const fullscreenSort = document.getElementById('dpFullscreenSort');
+                if (fullscreenSort) fullscreenSort.value = 'recent';
+            }
+            try { localStorage.setItem('hb-library-view', view); } catch (error) {
+                console.warn('Could not persist library view:', error);
+            }
+            sidebarViews.forEach((item) => {
+                const selected = item === button;
+                item.classList.toggle('is-active', selected);
+                if (selected) item.setAttribute('aria-current', 'page');
+                else item.removeAttribute('aria-current');
+            });
+            document.dispatchEvent(new CustomEvent('hb-library-filter-changed', { detail: view }));
+        });
+    });
+    const sidebarAdd = document.getElementById('sidebarAddBtn');
+    const sidebarSettings = document.getElementById('sidebarSettingsBtn');
+    sidebarAdd?.addEventListener('click', () => document.getElementById('addBtn')?.click());
+    sidebarSettings?.addEventListener('click', () => document.getElementById('settingsBtn')?.click());
     if (library) {
         new MutationObserver(updateLabel).observe(library, { childList: true });
         updateLabel();
@@ -508,7 +581,7 @@
     });
 
     // ======================================================================
-    // Launcher logo button
+    // Launcher logo
     // ======================================================================
     const header = document.getElementById('appHeader');
     const brandBtn = document.createElement('button');
@@ -527,6 +600,7 @@
         if (url) root.style.setProperty('--brand-image', `url("${url}")`);
         else root.style.removeProperty('--brand-image');
         brandBtn.classList.toggle('has-image', !!url);
+        document.querySelector('.sidebar-brand-mark')?.classList.toggle('has-image', !!url);
         const preview = document.getElementById('brandPreview');
         if (preview) preview.classList.toggle('has-image', !!url);
         const reset = document.getElementById('brandReset');
@@ -593,6 +667,8 @@
     const sortControl = document.querySelector('.sort-control');
     const fullBtn = document.getElementById('fullScreenBtn');
     const addBtn = document.getElementById('addBtn');
+    const sidebar = document.getElementById('appSidebar');
+    const sidebarBrand = sidebar?.querySelector('.sidebar-brand');
 
     const makeDiv = (cls, id) => {
         const d = document.createElement('div');
@@ -616,12 +692,12 @@
         header.insertBefore(fullscreenControls, controls);
 
         if (mac) {
-            // Traffic lights are on the left: search stretches, Full Screen and the logo go right
-            topbarCard.replaceChildren(search, ...fullList, brandBtn);
+            // Traffic lights are on the left: search stretches, with Full Screen beside it.
+            topbarCard.replaceChildren(search, ...fullList);
             topbarActions.remove();
         } else {
-            // Windows/Linux: logo + search card on the left, Full Screen on the right
-            topbarCard.replaceChildren(brandBtn, search);
+            // Windows/Linux: search card on the left, Full Screen on the right.
+            topbarCard.replaceChildren(search);
             topbarActions.replaceChildren(...fullList);
             header.insertBefore(topbarActions, controls);
         }
@@ -629,26 +705,71 @@
         if (wrapper) wrapper.after(footerbar);
         if (addBtn) footerbar.replaceChildren(addBtn);
         if (lhSort && sortControl) lhSort.replaceChildren(sortControl);
-        if (settingsBtn) settingsBtn.style.display = 'none'; // Settings lives in the logo menu now
-        brandBtn.dataset.headerIdx = '0';
-        search.dataset.headerIdx = '1';
-        if (sortControl) sortControl.querySelector('select').dataset.headerIdx = '2';
-        if (lhFilter) lhFilter.dataset.headerIdx = '3';
-        if (lhLauncherFilter) lhLauncherFilter.dataset.headerIdx = '4';
-        if (fullBtn) fullBtn.dataset.headerIdx = '5';
-        if (addBtn) addBtn.dataset.headerIdx = '6';
+        sortControl?.querySelector('select')?.setAttribute('aria-label', 'Sort games');
+        if (root.dataset.libraryView === 'recent' && sortControl) {
+            const select = sortControl.querySelector('select');
+            if (select) select.value = 'recent';
+            const fullscreenSort = document.getElementById('dpFullscreenSort');
+            if (fullscreenSort) fullscreenSort.value = 'recent';
+        }
+        if (settingsBtn) settingsBtn.style.display = 'none'; // Settings lives in the sidebar.
+        brandBtn.style.display = 'none'; // Logo changes are in Settings > Appearance.
+        search.dataset.headerIdx = '3';
+        if (sortControl) sortControl.querySelector('select').dataset.headerIdx = '5';
+        if (lhFilter) lhFilter.dataset.headerIdx = '6';
+        if (lhLauncherFilter) lhLauncherFilter.dataset.headerIdx = '7';
+        if (fullBtn) fullBtn.dataset.headerIdx = '8';
+        if (addBtn) addBtn.dataset.headerIdx = '11';
     }
 
     function syncFullscreenControls() {
         if (!fullscreenControls || !lhSort || !lhHeadingFilters || !heading) return;
-        const useTopbar = document.body.classList.contains('full-screen-mode')
-            && !document.body.classList.contains('full-screen-preview');
+        const useTopbar = document.body.classList.contains('full-screen-mode');
         if (useTopbar) {
-            fullscreenControls.replaceChildren(lhSort, lhHeadingFilters);
+            if (sidebarBrand) topbarCard.prepend(sidebarBrand);
+            fullscreenControls.replaceChildren(...[
+                lhSort,
+                lhHeadingFilters,
+                sidebarAdd,
+                sidebarSettings
+            ].filter(Boolean));
         } else {
-            heading.querySelector('.lh-heading-top')?.append(lhSort);
+            heading.querySelector('.lh-heading-top')?.append(...[lhSort, lhViewToggle].filter(Boolean));
             heading.append(lhHeadingFilters);
             fullscreenControls.replaceChildren();
+            const sidebarActions = document.querySelector('#appSidebar .sidebar-actions');
+            sidebarActions?.append(...[sidebarAdd, sidebarSettings].filter(Boolean));
+            if (sidebarBrand) sidebar?.prepend(sidebarBrand);
+        }
+
+        const libraryControls = [
+            sortControl?.querySelector('select'),
+            lhFilter,
+            lhLauncherFilter,
+            sidebarAdd,
+            sidebarSettings
+        ];
+        const fullscreenHeaderOrder = (
+            isMac
+                ? [search, fullBtn, ...libraryControls]
+                : [search, ...libraryControls, fullBtn]
+        ).filter(Boolean);
+
+        if (useTopbar) {
+            fullscreenHeaderOrder.forEach((element, index) => {
+                if (!element.hasAttribute('data-normal-header-idx')) {
+                    element.dataset.normalHeaderIdx = element.dataset.headerIdx || '';
+                }
+                element.dataset.headerIdx = String(index);
+            });
+        } else {
+            fullscreenHeaderOrder.forEach((element) => {
+                const originalIndex = element.dataset.normalHeaderIdx;
+                if (originalIndex === undefined) return;
+                if (originalIndex) element.dataset.headerIdx = originalIndex;
+                else delete element.dataset.headerIdx;
+                delete element.dataset.normalHeaderIdx;
+            });
         }
     }
 
@@ -747,12 +868,12 @@
     setInterval(syncController, 400);
 
     // ======================================================================
-    // Settings -> Look: interface style + launcher logo + corners
+    // Settings -> Look: interface style + launcher logo
     // ======================================================================
     function buildSettings() {
         const panel = document.getElementById('settingsAppearance');
-        if (!panel || document.getElementById('uiStyleSection')) return;
-        const html = `
+        if (!panel || document.getElementById('brandSection')) return;
+        const cornersSection = root.dataset.os.startsWith('win') ? '' : `
             <div class="settings-group" id="uiStyleSection">
                 <p class="settings-group-label">Interface</p>
                 <p class="glass-status" id="uiStyleHint">Modern layout is enabled.</p>
@@ -763,12 +884,14 @@
                     </label>
                     <p class="glass-status" id="cornersHint"></p>
                 </div>
-            </div>
+            </div>`;
+        const html = `
+            ${cornersSection}
             <div class="settings-group" id="brandSection">
                 <p class="settings-group-label">Launcher logo</p>
                 <div class="brand-setting">
                     <span class="brand-preview" id="brandPreview"></span>
-                    <span class="brand-setting-text"><strong>Your logo</strong><span>Shown in the top bar. You can also click it there.</span></span>
+                    <span class="brand-setting-text"><strong>Your logo</strong><span>Shown in the sidebar.</span></span>
                     <button type="button" class="menu-btn" id="brandChange">Change</button>
                     <button type="button" class="menu-btn" id="brandReset">Reset</button>
                 </div>
@@ -780,20 +903,22 @@
 
         const cornersToggle = document.getElementById('cornersToggle');
         const cornersHint = document.getElementById('cornersHint');
-        const OS_NAMES = { win11: 'Windows 11', win10: 'Windows 10', mac: 'macOS', mac26: 'macOS 26', mac27: 'macOS 27' };
-        const refreshCorners = () => {
-            cornersToggle.checked = root.dataset.corners !== 'soft';
-            const px = getComputedStyle(root).getPropertyValue('--os-radius').trim();
-            cornersHint.textContent = cornersToggle.checked
-                ? `Panels and menus use ${px} corners, like ${OS_NAMES[root.dataset.os] || 'your system'} windows.`
-                : 'Original soft, rounded corners.';
-        };
-        cornersToggle.addEventListener('change', () => {
-            root.dataset.corners = cornersToggle.checked ? 'system' : 'soft';
-            try { localStorage.setItem('hb-corners', root.dataset.corners); } catch (_) {}
+        if (cornersToggle && cornersHint) {
+            const OS_NAMES = { mac: 'macOS', mac26: 'macOS 26', mac27: 'macOS 27' };
+            const refreshCorners = () => {
+                cornersToggle.checked = root.dataset.corners !== 'soft';
+                const px = getComputedStyle(root).getPropertyValue('--os-radius').trim();
+                cornersHint.textContent = cornersToggle.checked
+                    ? `Panels and menus use ${px} corners, like ${OS_NAMES[root.dataset.os] || 'your system'} windows.`
+                    : 'Original soft, rounded corners.';
+            };
+            cornersToggle.addEventListener('change', () => {
+                root.dataset.corners = cornersToggle.checked ? 'system' : 'soft';
+                try { localStorage.setItem('hb-corners', root.dataset.corners); } catch (_) {}
+                refreshCorners();
+            });
             refreshCorners();
-        });
-        refreshCorners();
+        }
         applyBrand();
     }
 
@@ -833,8 +958,14 @@
         let desired = null; // the width the user asked for; re-clamped whenever the window changes size
         try { desired = parseInt(localStorage.getItem(SPLIT_KEY), 10) || null; } catch (_) {}
 
-        const maxWidth = () => Math.max(MIN_SIDEBAR, Math.min(window.innerWidth * 0.6, window.innerWidth - 440));
-        const clamp = (w) => Math.round(Math.max(MIN_SIDEBAR, Math.min(maxWidth(), w)));
+        const isFullscreenList = () => document.body.classList.contains('full-screen-mode')
+            && wrapper.classList.contains('list-mode');
+        const minWidth = () => isFullscreenList() ? 250 : MIN_SIDEBAR;
+        const maxWidth = () => {
+            const available = Math.max(MIN_SIDEBAR, Math.min(window.innerWidth * 0.6, window.innerWidth - 440));
+            return isFullscreenList() ? Math.min(440, available) : available;
+        };
+        const clamp = (w) => Math.round(Math.max(minWidth(), Math.min(maxWidth(), w)));
         const applyWidth = () => {
             if (desired == null) {
                 root.style.removeProperty('--sidebar-width'); // back to the stylesheet default
@@ -880,7 +1011,7 @@
             const step = e.shiftKey ? 48 : 16;
             if (e.key === 'ArrowLeft') setWidth(current - step, true);
             else if (e.key === 'ArrowRight') setWidth(current + step, true);
-            else if (e.key === 'Home') setWidth(MIN_SIDEBAR, true);
+            else if (e.key === 'Home') setWidth(minWidth(), true);
             else if (e.key === 'End') setWidth(maxWidth(), true);
             else if (e.key === 'Enter') resetWidth();
             else return;
@@ -888,6 +1019,9 @@
         });
         window.addEventListener('resize', applyWidth);
         applyWidth();
+        const splitterLayoutObserver = new MutationObserver(applyWidth);
+        splitterLayoutObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+        splitterLayoutObserver.observe(wrapper, { attributes: true, attributeFilter: ['class'] });
     }
 
     // ======================================================================

@@ -8,8 +8,6 @@
         (function () {
             var d = document.documentElement;
             d.dataset.ui = 'modern';
-            try { d.dataset.corners = localStorage.getItem('hb-corners') === 'soft' ? 'soft' : 'system'; }
-            catch (e) { d.dataset.corners = 'system'; }
             var os = 'other';
             try {
                 var rel = require('os').release();
@@ -24,6 +22,12 @@
                 os = /Mac/.test(ua) ? 'mac' : /Windows/.test(ua) ? 'win11' : 'other';
             }
             d.dataset.os = os;
+            if (os.indexOf('win') === 0) {
+                d.dataset.corners = 'soft';
+            } else {
+                try { d.dataset.corners = localStorage.getItem('hb-corners') === 'soft' ? 'soft' : 'system'; }
+                catch (e) { d.dataset.corners = 'system'; }
+            }
         })();
     </script>
     <style>
@@ -829,7 +833,7 @@
         .artwork-preview { width: 205px; height: 118px; background: rgba(0, 0, 0, 0.4) center/contain no-repeat; border-radius: var(--radius-sm); border: 1px solid var(--stroke); }
         .artwork-row[data-artwork-type="cover"] .artwork-preview { height: 205px; background-size: cover; }
         
-        .logo-live-preview { position: relative; width: 100%; aspect-ratio: 16 / 9; margin-top: 12px; overflow: hidden; background: rgba(0, 0, 0, 0.4) center/cover no-repeat; border: 1px solid var(--stroke); border-radius: var(--radius-sm); }
+        .logo-live-preview { position: relative; width: 100%; aspect-ratio: 1920 / 620; margin-top: 12px; overflow: hidden; background: rgba(0, 0, 0, 0.4) center/contain no-repeat; border: 1px solid var(--stroke); border-radius: var(--radius-sm); }
         .logo-live-preview img { position: absolute; z-index: 1; width: auto; max-width: 70%; object-fit: contain; filter: drop-shadow(0 4px 8px rgba(0,0,0,0.6)); cursor: grab; }
         .logo-live-preview img:active { cursor: grabbing; }
         .logo-preview-hint { margin-top: 8px !important; font-size: 0.78rem !important; }
@@ -981,8 +985,43 @@
     <link rel="stylesheet" href="modern.css">
     <link rel="stylesheet" href="modern-dialogs.css">
     <link rel="stylesheet" href="modern-layout.css">
+    <link rel="stylesheet" href="redesign.css">
 </head>
 <body>
+    <aside class="app-sidebar" id="appSidebar" aria-label="Primary navigation">
+        <div class="sidebar-brand">
+            <span class="sidebar-brand-mark" aria-hidden="true">HB</span>
+            <span class="sidebar-brand-copy"><strong>HB Launcher</strong><small>Your game library</small></span>
+        </div>
+        <p class="sidebar-section-label">Library</p>
+        <nav class="sidebar-nav" aria-label="Library views">
+            <button class="sidebar-nav-item is-active" type="button" data-library-view="all" data-header-idx="0" aria-current="page">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>
+                <span>All games</span>
+            </button>
+            <button class="sidebar-nav-item" type="button" data-library-view="favorites" data-header-idx="1">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9L12 3Z"/></svg>
+                <span>Favorites</span>
+                <span class="sidebar-count" id="sidebarFavoritesCount"></span>
+            </button>
+            <button class="sidebar-nav-item" type="button" data-library-view="recent" data-header-idx="2">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg>
+                <span>Recently played</span>
+            </button>
+        </nav>
+        <div class="sidebar-spacer"></div>
+        <div class="sidebar-actions">
+            <button class="sidebar-action sidebar-add" id="sidebarAddBtn" type="button" data-header-idx="9">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                <span>Add game</span>
+            </button>
+            <button class="sidebar-action" id="sidebarSettingsBtn" type="button" data-header-idx="10">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a7.6 7.6 0 0 1-1.4.8l-.3 1.8h-2.8l-.3-1.8a7.6 7.6 0 0 1-1.4-.8l-1.7.7-1.4-2.4 1.4-1.1a7.4 7.4 0 0 1 0-1.6l-1.4-1.1 1.4-2.4 1.7.7a7.6 7.6 0 0 1 1.4-.8l.3-1.8h2.8l.3 1.8a7.6 7.6 0 0 1 1.4.8l1.7-.7 1.4 2.4-1.4 1.1a7.4 7.4 0 0 1 0 1.6Z"/></svg>
+                <span>Settings</span>
+            </button>
+        </div>
+        <div class="sidebar-version">HB Launcher <span>3.0.1</span></div>
+    </aside>
     <div class="header" id="appHeader">
         <div class="controls">
             <input type="text" id="librarySearch" placeholder="Search games..." data-header-idx="0">
@@ -1266,6 +1305,7 @@
                 </div>
             </div>
             <footer class="settings-actions">
+                <span class="settings-save-status" id="settingsSaveStatus" role="status" aria-live="polite">Changes save automatically</span>
                 <button class="menu-btn settings-close-btn" id="closeSettingsBtn" type="button">Close</button>
                 <button class="menu-btn settings-save-btn" id="saveSettingsBtn" type="button">Save changes</button>
             </footer>

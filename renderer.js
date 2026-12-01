@@ -25,10 +25,13 @@ let currentEditingId = null;
 let pendingAddGamePath = null;
 const iconCache = {}; 
 
-let viewMode = 'list';
+let viewMode = (() => {
+    try { return localStorage.getItem('hb-library-layout') === 'list' ? 'list' : 'grid'; }
+    catch (_) { return 'grid'; }
+})();
+document.documentElement.dataset.libraryLayout = viewMode;
 let selectedListId = null;
 let isFullScreenPreviewActive = false;
-let currentHeroImage = null;
 let heroImageRequestId = 0;
 let steamMediaRequestId = 0;
 
@@ -60,6 +63,15 @@ const libraryFilter = (() => {
     catch (_) { return 'all'; }
 })();
 document.documentElement.dataset.libraryFilter = libraryFilter;
+const libraryView = (() => {
+    try {
+        const saved = localStorage.getItem('hb-library-view');
+        return ['all', 'favorites', 'recent'].includes(saved) ? saved : 'all';
+    } catch (_) {
+        return 'all';
+    }
+})();
+document.documentElement.dataset.libraryView = libraryView;
 
 function steamAppIdForGame(game) {
     if (!game) return '';
@@ -97,10 +109,12 @@ function isGameInstalled(game) {
     }
 }
 
-function matchesLibraryFilters(game, query, installedOnly, launcherFilter) {
+function matchesLibraryFilters(game, query, installedOnly, launcherFilter, view) {
     return (!query || String(game?.name || '').toLowerCase().includes(query))
         && (!installedOnly || isGameInstalled(game))
-        && (launcherFilter === 'all' || gameLauncher(game) === launcherFilter);
+        && (launcherFilter === 'all' || gameLauncher(game) === launcherFilter)
+        && (view !== 'favorites' || !!game?.favorite)
+        && (view !== 'recent' || Number(game?.lastPlayed) > 0);
 }
 
 function updatePlayButton(game) {
@@ -386,19 +400,16 @@ function artworkUrl(assetPath, refresh = false) {
 const coverObserver = typeof IntersectionObserver === 'function'
     ? new IntersectionObserver((entries) => {
         entries.forEach(({ target, isIntersecting }) => {
-            if (!isIntersecting || !target.isConnected || !target.dataset.coverPath) return;
-            target.style.backgroundImage = `url('${artworkUrl(target.dataset.coverPath)}')`;
+            const imagePath = target.dataset.coverPath;
+            if (!isIntersecting || !target.isConnected || !imagePath) return;
+            target.style.backgroundImage = `url('${artworkUrl(imagePath)}')`;
             coverObserver.unobserve(target);
         });
     }, { root: library, rootMargin: '180px' })
     : null;
 
 let currentSettings = { theme: 'dark', steamGridApiKey: '', customColors: {}, customFonts: {}, customLayout: {} };
-let settingsBeforeEdit = null;
-
-function cloneSettings(settings) {
-    return JSON.parse(JSON.stringify(settings));
-}
+let settingsSaveTimer = null;
 
 function ensureSettingsDefaults(settings) {
     if (!settings || typeof settings !== 'object') settings = {};
@@ -545,6 +556,25 @@ function getSettingsFocusableElements() {
     )).filter((element) => element.getClientRects().length > 0 && !element.closest('[hidden]'));
 }
 
+function keepSettingsFocusInView(focusTarget) {
+    const scrollContainer = focusTarget.closest('.settings-panels, .settings-tabs');
+    if (!scrollContainer) return;
+
+    const containerRect = scrollContainer.getBoundingClientRect();
+    const targetRect = focusTarget.getBoundingClientRect();
+    const inset = 12;
+    if (targetRect.top < containerRect.top + inset) {
+        scrollContainer.scrollTop -= containerRect.top + inset - targetRect.top;
+    } else if (targetRect.bottom > containerRect.bottom - inset) {
+        scrollContainer.scrollTop += targetRect.bottom - containerRect.bottom + inset;
+    }
+    if (targetRect.left < containerRect.left + inset) {
+        scrollContainer.scrollLeft -= containerRect.left + inset - targetRect.left;
+    } else if (targetRect.right > containerRect.right - inset) {
+        scrollContainer.scrollLeft += targetRect.right - containerRect.right + inset;
+    }
+}
+
 function applySettingsFocus() {
     const elements = getSettingsFocusableElements();
     if (!elements.length) return;
@@ -553,7 +583,7 @@ function applySettingsFocus() {
     settingsFocusedElement = elements[settingsFocusIndex];
     const focusTarget = settingsFocusedElement.closest('.settings-toggle, .settings-color-field') || settingsFocusedElement;
     focusTarget.classList.add('settings-focused');
-    settingsFocusedElement.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    keepSettingsFocusInView(focusTarget);
 }
 
 function moveSettingsFocus(horizontal, vertical) {
@@ -661,7 +691,10 @@ function activateThemeMode(mode, focusButton = null) {
 }
 
 document.querySelectorAll('.settings-mode-option').forEach((button) => {
-    button.addEventListener('click', () => activateThemeMode(button.dataset.themeMode, button));
+    button.addEventListener('click', () => {
+        activateThemeMode(button.dataset.themeMode, button);
+        scheduleSettingsSave();
+    });
 });
 
 document.querySelectorAll('.settings-tab').forEach((tab) => {
@@ -679,7 +712,6 @@ document.querySelectorAll('.settings-tab').forEach((tab) => {
 });
 
 const showSettingsModal = async () => {
-    settingsBeforeEdit = cloneSettings(currentSettings);
     updateColorInputs();
     try {
         const themes = await ipcRenderer.invoke('get-all-themes');
@@ -717,6 +749,7 @@ const showSettingsModal = async () => {
                         btn.setAttribute('aria-pressed', 'true');
                         updateColorInputs();
                         applySettings(currentSettings);
+                        scheduleSettingsSave();
                     } catch (e) { console.error('Error applying preset:', e); }
                 };
                 presetsContainer.appendChild(btn);
@@ -786,6 +819,10 @@ const updateColorInputs = () => {
 };
 
 const saveSettings = async (closeAfterSave = true) => {
+    if (settingsSaveTimer !== null) {
+        clearTimeout(settingsSaveTimer);
+        settingsSaveTimer = null;
+    }
     try {
         currentSettings.customColors = currentSettings.customColors || {};
         currentSettings.customLayout = currentSettings.customLayout || {};
@@ -838,19 +875,54 @@ const saveSettings = async (closeAfterSave = true) => {
         if (result && result.success) {
             currentSettings = ensureSettingsDefaults(safeSettings);
             applySettings(currentSettings);
-            settingsBeforeEdit = null;
+            updateSettingsSaveStatus('Saved');
             if (closeAfterSave) closeModal();
             return true;
         } else {
+            updateSettingsSaveStatus('Could not save settings', true);
             if (closeAfterSave) alert('Failed to save settings');
             return false;
         }
     } catch (err) {
         console.error('Error saving settings:', err);
+        updateSettingsSaveStatus('Could not save settings', true);
         if (closeAfterSave) alert('Failed to save settings: ' + err.message);
         return false;
     }
 };
+
+function updateSettingsSaveStatus(message, isError = false) {
+    const status = document.getElementById('settingsSaveStatus');
+    if (!status) return;
+    status.textContent = message;
+    status.classList.toggle('is-error', isError);
+}
+
+function scheduleSettingsSave() {
+    if (settingsSaveTimer !== null) clearTimeout(settingsSaveTimer);
+    updateSettingsSaveStatus('Saving...');
+    settingsSaveTimer = setTimeout(() => {
+        settingsSaveTimer = null;
+        saveSettings(false);
+    }, 350);
+}
+
+const settingsModal = document.getElementById('settingsModal');
+if (settingsModal) {
+    settingsModal.addEventListener('input', (event) => {
+        if (event.target.matches('input, select, textarea')) scheduleSettingsSave();
+    });
+    settingsModal.addEventListener('change', (event) => {
+        if (event.target.matches('input, select, textarea')) scheduleSettingsSave();
+    });
+}
+
+window.addEventListener('beforeunload', () => {
+    if (settingsSaveTimer === null) return;
+    clearTimeout(settingsSaveTimer);
+    settingsSaveTimer = null;
+    saveSettings(false);
+});
 
 let settingsBtn = document.getElementById('settingsBtn');
 if (!settingsBtn) settingsBtn = document.querySelector('[data-header-idx="4"]');
@@ -1043,18 +1115,28 @@ if (legendaryDownloadLink) {
 }
 
 const applyLayoutMode = () => {
-    if (!isFullScreenMode) {
-        viewMode = 'list';
-        isFullScreenPreviewActive = false;
-    } else {
-        if (!isFullScreenPreviewActive) viewMode = 'grid';
-    }
+    const savedLayout = document.documentElement.dataset.libraryLayout === 'list' ? 'list' : 'grid';
+    viewMode = isFullScreenMode ? 'grid' : savedLayout;
+    if (!isFullScreenMode) isFullScreenPreviewActive = false;
     contentWrapper.className = `content-wrapper ${viewMode}-mode`;
     document.body.classList.toggle('full-screen-preview', isFullScreenPreviewActive);
     renderLibrary();
 };
 
 let isFullScreenMode = false;
+
+document.addEventListener('hb-library-layout-changed', (event) => {
+    const layout = event.detail;
+    if (layout !== 'grid' && layout !== 'list') return;
+    if (isFullScreenMode) return;
+    document.documentElement.dataset.libraryLayout = layout;
+    viewMode = layout;
+    try { localStorage.setItem('hb-library-layout', layout); } catch (error) {
+        console.warn('Could not persist library layout:', error);
+    }
+    contentWrapper.className = `content-wrapper ${viewMode}-mode`;
+    renderLibrary();
+});
 
 const enterFullScreenPreview = () => {
     if (!isFullScreenMode) return;
@@ -1085,6 +1167,7 @@ fullscreenSortSelect.addEventListener('change', () => {
 
 const updateFullScreenButton = (isFull) => {
     isFullScreenMode = !!isFull;
+    if (!isFullScreenMode) setControllerActive(false);
     if (fullScreenBtn) {
         fullScreenBtn.innerText = isFull ? ' Exit Full Screen' : ' Full Screen';
     }
@@ -1312,11 +1395,6 @@ function updateLogoLivePreview(game, forceReload = false) {
 
     const backgroundPath = game?.background || game?.cover;
     const logoPath = game?.logo || game?.icon;
-    const hero = document.getElementById('dpHero');
-    const heroBounds = hero?.getBoundingClientRect();
-    preview.style.aspectRatio = heroBounds?.width && heroBounds.height
-        ? `${heroBounds.width} / ${heroBounds.height}`
-        : '16 / 9';
     if (forceReload) {
         preview.dataset.backgroundPath = '';
         const existingLogo = preview.querySelector('img');
@@ -1443,19 +1521,6 @@ if (logoLivePreview) {
     logoLivePreview.addEventListener('pointercancel', finishLogoDrag);
 }
 
-function updateHeroHeight() {
-    const hero = document.getElementById('dpHero');
-    if (!hero || !currentHeroImage?.naturalWidth || !currentHeroImage.naturalHeight) return;
-
-    const heroWidth = hero.clientWidth;
-    if (!heroWidth) return;
-
-    const heroHeight = Math.min(heroWidth * currentHeroImage.naturalHeight / currentHeroImage.naturalWidth, 440);
-    hero.style.height = `${heroHeight}px`;
-    hero.style.minHeight = `${heroHeight}px`;
-}
-
-window.addEventListener('resize', updateHeroHeight);
 window.addEventListener('resize', () => {
     applyHeroLogoSettings();
     if (currentEditingId && document.getElementById('logoLivePreview')) {
@@ -1656,15 +1721,12 @@ const selectListItem = (id) => {
     hero.style.backgroundImage = heroBg ? `url('${artworkUrl(heroBg, true)}')` : 'none';
     document.getElementById('dpFullscreenTitle').textContent = d.name;
     const requestId = ++heroImageRequestId;
-    currentHeroImage = null;
     if (heroBg) {
         const heroImage = new Image();
         heroImage.onload = () => {
             if (requestId !== heroImageRequestId) return;
-            currentHeroImage = heroImage;
             if (/^https:\/\//i.test(heroBg)) resetPlayButtonColor();
             else applyPlayButtonColor(heroImage);
-            updateHeroHeight();
         };
         heroImage.onerror = () => {
             if (requestId === heroImageRequestId) resetPlayButtonColor();
@@ -1672,8 +1734,6 @@ const selectListItem = (id) => {
         heroImage.src = artworkUrl(heroBg, true);
     } else {
         resetPlayButtonColor();
-        hero.style.height = '';
-        hero.style.minHeight = '';
     }
     document.getElementById('dpPlayBtn').onclick = () => launchItem(id);
     updatePlayButton(d);
@@ -1720,8 +1780,10 @@ async function applyListIcon(thumbEl, gameId, gameDataObj) {
             if (base64Icon) {
                 iconCache[gameId] = base64Icon;
                 thumbEl.style.backgroundImage = `url('${base64Icon}')`;
-            } else { thumbEl.innerHTML = ''; }
-        } catch (err) { thumbEl.innerHTML = ''; }
+            }
+        } catch (error) {
+            console.error('Could not load game icon for list item:', error);
+        }
     }
 }
 
@@ -1732,8 +1794,9 @@ function renderLibrary() {
     
     const installedOnly = document.documentElement.dataset.libraryFilter === 'installed';
     const launcherFilter = document.documentElement.dataset.launcherFilter || 'all';
+    const view = document.documentElement.dataset.libraryView || 'all';
     let ids = Object.keys(gameData).filter(id =>
-        matchesLibraryFilters(gameData[id], query, installedOnly, launcherFilter));
+        matchesLibraryFilters(gameData[id], query, installedOnly, launcherFilter, view));
     
     const sortModes = { 
         alpha: (a, b) => gameData[a].name.localeCompare(gameData[b].name), 
@@ -1742,13 +1805,27 @@ function renderLibrary() {
     };
     
     if (sortModes[sortSelect.value]) ids.sort(sortModes[sortSelect.value]);
-    ids.sort((a, b) => (gameData[b].favorite ? 1 : 0) - (gameData[a].favorite ? 1 : 0));
     sortedIds = ids;
+
+    if (!ids.length) {
+        const empty = document.createElement('div');
+        empty.className = 'library-empty';
+        empty.innerHTML = `<strong>${view === 'favorites' ? 'No favorites yet' : view === 'recent' ? 'Nothing played yet' : query ? 'No games found' : 'Your library is empty'}</strong><span>${query ? 'Try another search or clear your filters.' : view === 'favorites' ? 'Mark a game as a favorite from its options.' : view === 'recent' ? 'Games you launch will appear here.' : 'Add a game or sync a storefront library to get started.'}</span>`;
+        if (query) {
+            const clearSearch = document.createElement('button');
+            clearSearch.type = 'button';
+            clearSearch.className = 'library-empty-action';
+            clearSearch.textContent = 'Clear search';
+            clearSearch.onclick = () => { librarySearch.value = ''; renderLibrary(); librarySearch.focus(); };
+            empty.appendChild(clearSearch);
+        }
+        library.appendChild(empty);
+    }
 
     ids.forEach((id) => {
         const d = gameData[id];
         const card = document.createElement('div');
-        const selectedClass = (viewMode === 'list' && id === selectedListId) ? 'list-selected' : '';
+        const selectedClass = id === selectedListId ? 'list-selected' : '';
         
         card.className = `game-card ${d.favorite ? 'is-fav' : ''} ${selectedClass} ${isGameInstalled(d) ? '' : 'not-installed'}`;
         card.id = id;
@@ -1757,14 +1834,32 @@ function renderLibrary() {
             const hasCover = !!d.cover;
             if (hasCover) card.dataset.coverPath = d.cover;
             card.innerHTML = `<div class="fav-badge"></div> ${!hasCover ? `<div class="fallback-title">${escapeHtml(d.name)}</div>` : ''} <div class="info-overlay"><div style="font-weight:bold; font-size:0.9rem">${escapeHtml(d.name)}</div></div>`;
-            card.onclick = () => {
-                if (isFullScreenMode) selectListItem(id);
-                else launchItem(id);
+            card.setAttribute('role', 'button');
+            card.tabIndex = 0;
+            card.setAttribute('aria-label', `${d.name}${d.favorite ? ', favorite' : ''}${isGameInstalled(d) ? '' : ', not installed'}`);
+            card.onclick = () => selectListItem(id);
+            card.ondblclick = () => launchItem(id);
+            card.onkeydown = (event) => {
+                if ((event.key === 'Enter' || event.key === ' ') && !event.repeat) {
+                    event.preventDefault();
+                    selectListItem(id);
+                }
             };
         } else {
             card.innerHTML = `<div class="list-thumb"></div> <div class="list-title">${escapeHtml(d.name)}</div> <div class="fav-badge" style="position:static;"></div>`;
+            card.setAttribute('role', 'button');
+            card.tabIndex = 0;
+            card.setAttribute('aria-label', `${d.name}${d.favorite ? ', favorite' : ''}${isGameInstalled(d) ? '' : ', not installed'}`);
             applyListIcon(card.querySelector('.list-thumb'), id, d);
-            card.onclick = () => { if (selectedListId === id) launchItem(id); else selectListItem(id); };
+            card.onclick = () => selectListItem(id);
+            card.ondblclick = () => launchItem(id);
+            card.onkeydown = (event) => {
+                if ((event.key === 'Enter' || event.key === ' ') && !event.repeat) {
+                    event.preventDefault();
+                    if (selectedListId === id) launchItem(id);
+                    else selectListItem(id);
+                }
+            };
         }
         
         library.appendChild(card);
@@ -1806,10 +1901,10 @@ function closeModal() {
         pendingAddGamePath = null;
         setRenameModalMode(false);
     }
-    if (currentZone === 'settingsModal' && settingsBeforeEdit) {
-        currentSettings = ensureSettingsDefaults(settingsBeforeEdit);
-        settingsBeforeEdit = null;
-        applySettings(currentSettings);
+    if (currentZone === 'settingsModal' && settingsSaveTimer !== null) {
+        clearTimeout(settingsSaveTimer);
+        settingsSaveTimer = null;
+        saveSettings(false);
     }
     document.getElementById('contextModal').style.display = 'none';
     document.getElementById('customizeModal').style.display = 'none';
@@ -1842,7 +1937,7 @@ async function executeAction(action) {
     const gObj = gameData[currentEditingId];
     
     const actions = { 
-        'toggle-fav': () => { gObj.favorite = !gObj.favorite; saveToDisk(); renderLibrary(); closeModal(); }, 
+        'toggle-fav': () => { gObj.favorite = !gObj.favorite; saveToDisk(); renderLibrary(); closeModal(); ensureSelectedGameVisible(); },
         'rename': () => { 
             closeModal();
             setRenameModalMode(false);
@@ -1881,7 +1976,8 @@ async function executeAction(action) {
             delete gameData[currentEditingId]; 
             saveToDisk(); 
             renderLibrary(); 
-            closeModal(); 
+            closeModal();
+            ensureSelectedGameVisible();
         }, 
         'cancel': () => closeModal() 
     };
@@ -1956,7 +2052,7 @@ function addGameToLibrary({ id, name, path, cover, icon, logo, background, folde
 
     saveToDisk();
     renderLibrary();
-    if (viewMode === 'list') selectListItem(id);
+    selectListItem(id);
 }
 
 ipcRenderer.on('add-game-confirmed', (event, newGameObj) => {
@@ -2005,6 +2101,7 @@ ipcRenderer.on('context-menu-change-path', (event, data) => { currentEditingId =
 ipcRenderer.on('context-menu-remove', (event, data) => { currentEditingId = data.id; executeAction('remove'); });
 
 function setControllerActive(state) {
+    state = !!state && isFullScreenMode;
     if (isControllerMode === state) return;
     isControllerMode = state;
     document.body.classList.toggle('controller-mode', state);
@@ -2012,8 +2109,6 @@ function setControllerActive(state) {
         applyFocus();
     } else {
         controllerLibraryScrollRemainder = 0;
-        fullscreenComboStartedAt = 0;
-        fullscreenComboTriggered = false;
         document.querySelectorAll('.focused, .controller-focused, .header-focused').forEach((element) => {
             element.classList.remove('focused', 'controller-focused', 'header-focused');
         });
@@ -2069,7 +2164,7 @@ function getControllerHeaderElements() {
 
 // Controller order on the game page: Play, then the icon buttons as they appear on screen (left to right)
 const detailButtons = () => [
-    ...(isFullScreenPreviewActive ? [document.getElementById('dpFullscreenBack'), fullscreenSortSelect] : []),
+    ...(isFullScreenPreviewActive ? [document.getElementById('dpFullscreenBack')] : []),
     document.getElementById('dpPlayBtn'),
     ...[...document.querySelectorAll('.dp-management-actions .dash-btn')]
         .filter((b) => !b.hidden && b.offsetParent !== null)
@@ -2284,10 +2379,6 @@ function handleGamepadLoop() {
         if (isControllerMode) applyFocus();
     }
 
-    if (isFullScreenPreviewActive && currentZone !== 'detail-panel') {
-        currentZone = 'detail-panel';
-    }
-    
     const gamepads = navigator.getGamepads();
     let activeGp = null;
     
@@ -2304,9 +2395,11 @@ function handleGamepadLoop() {
         }
     }
 
-    if (!activeGp && isControllerMode) activeGp = gamepads[lastActiveGamepadIndex] || Array.from(gamepads).find(p => p !== null);
+    if (!activeGp && isControllerMode && isFullScreenMode) {
+        activeGp = gamepads[lastActiveGamepadIndex] || Array.from(gamepads).find(p => p !== null);
+    }
 
-    if (activeGp && isControllerMode) {
+    if (activeGp) {
         const now = Date.now();
         const fullscreenComboPressed = !!activeGp.buttons[8]?.pressed && !!activeGp.buttons[9]?.pressed;
         if (fullscreenComboPressed) {
@@ -2319,6 +2412,13 @@ function handleGamepadLoop() {
             fullscreenComboStartedAt = 0;
             fullscreenComboTriggered = false;
         }
+    } else {
+        fullscreenComboStartedAt = 0;
+        fullscreenComboTriggered = false;
+    }
+
+    if (activeGp && isControllerMode && isFullScreenMode) {
+        const now = Date.now();
         scrollWithController(activeGp, now);
         if (now - lastMoveTime > 180) {
             let moved = false;
@@ -2388,7 +2488,10 @@ function handleGamepadLoop() {
                     headerFocusIndex = Number(headerElements[currentVisIdx - 1].dataset.headerIdx);
                     moved = true; 
                 }
-                if (down && sortedIds.length > 0) { currentZone = 'library'; moved = true; }
+                if (down && sortedIds.length > 0) {
+                    currentZone = isFullScreenPreviewActive ? 'detail-panel' : 'library';
+                    moved = true;
+                }
             } 
             else if (currentZone === 'library') {
                 let cols = 1;
@@ -2408,7 +2511,18 @@ function handleGamepadLoop() {
                 }
                 if (right) { 
                     if (viewMode === 'grid') {
-                        if (focusIndex + 1 < sortedIds.length) { focusIndex++; moved = true; }
+                        if (focusIndex + 1 < sortedIds.length && focusIndex % cols !== cols - 1) {
+                            focusIndex++;
+                            moved = true;
+                        }
+                        else {
+                            if (sortedIds[focusIndex] && selectedListId !== sortedIds[focusIndex]) {
+                                selectListItem(sortedIds[focusIndex]);
+                            }
+                            currentZone = 'detail-panel';
+                            dashFocusIndex = 0;
+                            moved = true;
+                        }
                     } else if (viewMode === 'list') {
                         currentZone = 'detail-panel'; dashFocusIndex = 0; moved = true; 
                     }
@@ -2417,11 +2531,16 @@ function handleGamepadLoop() {
             }
             else if (currentZone === 'detail-panel') {
                 const lastDetail = detailButtons().length - 1;
-                if (left && dashFocusIndex > 0) { dashFocusIndex--; moved = true; }
-                else if (left && dashFocusIndex === 0 && !isFullScreenPreviewActive) { currentZone = 'library'; moved = true; }
-                if (right && dashFocusIndex < lastDetail) { dashFocusIndex++; moved = true; }
-                if (down && dashFocusIndex === 0 && lastDetail > 0) { dashFocusIndex = 1; moved = true; }
-                if (up && dashFocusIndex > 0) { dashFocusIndex = 0; moved = true; }
+                if (up && isFullScreenPreviewActive && dashFocusIndex === 1) {
+                    dashFocusIndex = 0;
+                    moved = true;
+                } else {
+                    if (left && dashFocusIndex > 0) { dashFocusIndex--; moved = true; }
+                    else if (left && dashFocusIndex === 0 && !isFullScreenPreviewActive) { currentZone = 'library'; moved = true; }
+                    if (right && dashFocusIndex < lastDetail) { dashFocusIndex++; moved = true; }
+                    if (down && dashFocusIndex === 0 && lastDetail > 0) { dashFocusIndex = 1; moved = true; }
+                    if (up && dashFocusIndex > 0) { dashFocusIndex = 0; moved = true; }
+                }
             }
 
             if (moved) {
@@ -2485,7 +2604,7 @@ function handleGamepadLoop() {
             } 
             else if (currentZone === 'library' && sortedIds[focusIndex]) {
                 const selectedId = sortedIds[focusIndex];
-                if (viewMode === 'grid' && isFullScreenMode) selectListItem(selectedId);
+                if (viewMode === 'grid') selectListItem(selectedId);
                 else launchItem(selectedId);
             }
             else if (currentZone === 'detail-panel') {
@@ -2517,8 +2636,12 @@ function handleGamepadLoop() {
                 headerFocusIndex = vis.length > 0 ? Number(vis[0].dataset.headerIdx) : 0;
                 applyFocus();
             } else if (currentZone === 'header') {
-                currentZone = 'library';
-                applyFocus();
+                if (isFullScreenPreviewActive) {
+                    exitFullScreenPreview();
+                } else {
+                    currentZone = 'library';
+                    applyFocus();
+                }
             } else if (currentZone === 'detail-panel') {
                 if (isFullScreenPreviewActive) {
                     exitFullScreenPreview();
@@ -2533,10 +2656,13 @@ function handleGamepadLoop() {
             openModal('context');
         }
 
-        for (let i = 0; i < activeGp.buttons.length; i++) { lastButtonState[i] = activeGp.buttons[i].pressed; }
+    }
+    if (activeGp) {
+        for (let i = 0; i < activeGp.buttons.length; i++) {
+            lastButtonState[i] = activeGp.buttons[i].pressed;
+        }
     } else {
-        fullscreenComboStartedAt = 0;
-        fullscreenComboTriggered = false;
+        lastButtonState.fill(false);
     }
     requestAnimationFrame(handleGamepadLoop);
 }

@@ -53,9 +53,13 @@ html[data-ui="modern"] .ctx-menu {
     overflow-y: auto;
     padding: 5px;
     border-radius: 16px;
-    /* Follows the active theme: panel colour from --m-surface, tinted by the accent */
+    /* Follows the active theme, with an opaque base beneath translucent theme colors. */
     color: var(--m-on-surface, #f2f3f5);
-    background: color-mix(in srgb, var(--m-surface) 93%, var(--accent));
+    background-color: #17191c;
+    background-image: linear-gradient(
+        color-mix(in srgb, var(--m-surface, #17191c) 93%, var(--accent, #fc9677)),
+        color-mix(in srgb, var(--m-surface, #17191c) 93%, var(--accent, #fc9677))
+    );
     border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--stroke-strong));
     box-shadow:
         0 14px 34px rgba(0, 0, 0, 0.45),

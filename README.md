@@ -37,7 +37,7 @@ The Windows target is a portable executable. The macOS targets are DMG and ZIP.
 
 ## Library and Game Management
 
-Use **Add game** to browse for a game or scan for installed games. The scanner can find installed Steam games on supported desktop platforms, and Epic/GOG games on Windows. You can also right-click a game or press **X** on Xbox-style controllers (or **Square** on PlayStation controllers) to open its options: favorite, rename, edit its path, customize artwork, open its folder, or remove it.
+Use **Add game** to browse for a game or scan for installed games. The library opens as an artwork grid with **All games**, **Favorites**, and **Recently played** views in the sidebar. Use the grid/list control to switch to a compact, resizable list beside the selected game's details and artwork preview; double-click a row to launch. The launcher remembers the selected grid or list layout between sessions. In grid mode, select a game to see its details; use **Play** to launch it or double-click its tile to launch directly. Search, sorting, installed status, and storefront filters are available above the library. The scanner can find installed Steam games on supported desktop platforms, and Epic/GOG games on Windows. You can also right-click a game or press **X** on Xbox-style controllers (or **Square** on PlayStation controllers) to open its options: favorite, rename, edit its path, customize artwork, open its folder, or remove it.
 
 The **All games / Installed** control filters the library, and the launcher filter narrows it to Steam, Epic, GOG, or other games. These selections are remembered on this computer. Uninstalled Steam games are shown as not installed.
 
@@ -59,7 +59,7 @@ HB Launcher does not ask for or store your Epic password or Legendary tokens. Le
 
 Connect a SteamGridDB API key under **Settings -> Artwork search** to search for covers, backgrounds, logos, and icons. Downloaded artwork is stored under your Documents folder in `HB-Launcher/Covers`, `HB-Launcher/Backgrounds`, `HB-Launcher/Logos`, and `HB-Launcher/Icons`.
 
-Choose a preset theme or configure custom colors in **Settings -> Appearance**. Use **Settings -> Display preferences** to adjust interface scale and game-detail presentation.
+Choose a preset theme or configure custom colors in **Settings -> Appearance**. Settings changes save automatically; the **Save changes** button remains available to save immediately and close the dialog. Use **Settings -> Display preferences** to adjust interface scale and game-detail presentation.
 
 ## Controllers
 
