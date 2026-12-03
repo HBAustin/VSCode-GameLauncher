@@ -879,6 +879,7 @@
         .glyph.a:not(.ps-cross)::after { content: "A"; font-weight: 800; }
         .glyph.b:not(.ps-circle)::after { content: "B"; font-weight: 800; }
         .glyph.x:not(.ps-square)::after { content: "X"; font-weight: 800; }
+        .glyph.y:not(.ps-triangle)::after { content: "Y"; font-weight: 800; }
         .glyph.ps-cross::after {
             content: "";
             width: 42%;
@@ -902,9 +903,11 @@
             border-radius: 50%;
             box-sizing: border-box;
         }
+        .glyph.ps-triangle::after { content: "△"; font-size: 1rem; line-height: 1; }
         .glyph.ps-cross::after,
         .glyph.ps-square::after,
-        .glyph.ps-circle::after {
+        .glyph.ps-circle::after,
+        .glyph.ps-triangle::after {
             position: absolute;
             top: 50%;
             left: 50%;
@@ -985,7 +988,7 @@
     <link rel="stylesheet" href="modern.css">
     <link rel="stylesheet" href="modern-dialogs.css">
     <link rel="stylesheet" href="modern-layout.css">
-    <link rel="stylesheet" href="redesign.css">
+    <link rel="stylesheet" href="modern-overrides.css">
 </head>
 <body>
     <aside class="app-sidebar" id="appSidebar" aria-label="Primary navigation">
@@ -1020,7 +1023,7 @@
                 <span>Settings</span>
             </button>
         </div>
-        <div class="sidebar-version">HB Launcher <span>3.1.0</span></div>
+        <div class="sidebar-version">HB Launcher <span>3.1.1</span></div>
     </aside>
     <div class="header" id="appHeader">
         <div class="controls">
@@ -1101,6 +1104,20 @@
         </div>
     </div>
 
+    <div class="dp-screenshot-viewer" id="dpScreenshotViewer" hidden role="dialog" aria-modal="true" aria-labelledby="dpScreenshotViewerTitle">
+        <button class="dp-screenshot-viewer-close" id="dpScreenshotViewerClose" type="button" aria-label="Close screenshot viewer">&times;</button>
+        <button class="dp-screenshot-viewer-nav dp-screenshot-viewer-prev" id="dpScreenshotViewerPrev" type="button" aria-label="Previous screenshot">&lsaquo;</button>
+        <figure class="dp-screenshot-viewer-figure">
+            <img id="dpScreenshotViewerImage" alt="">
+            <figcaption>
+                <span id="dpScreenshotViewerTitle"></span>
+                <span id="dpScreenshotViewerCount" aria-live="polite"></span>
+            </figcaption>
+        </figure>
+        <button class="dp-screenshot-viewer-nav dp-screenshot-viewer-next" id="dpScreenshotViewerNext" type="button" aria-label="Next screenshot">&rsaquo;</button>
+        <p class="dp-screenshot-viewer-hint">Use the arrows or controller to browse. Esc / B to close.</p>
+    </div>
+
     <div id="contextModal" class="modal">
         <div class="modal-content">
             <h2 id="contextGameName" style="color:var(--accent); margin-top:0;">Options</h2>
@@ -1117,51 +1134,80 @@
 
     <div id="customizeModal" class="modal">
         <div class="modal-content artwork-modal-content">
-            <h2 style="color:var(--accent);">Customization</h2>
-            <div id="customizeOptionsList">
-                <div class="artwork-row" data-artwork-type="cover">
-                    <div class="artwork-preview" data-preview="cover"></div>
-                    <div><h3>Cover</h3><p>Cover images are displayed in collection views and shelves.</p></div>
-                    <div class="artwork-actions"><div class="menu-btn" data-action="cover">Change</div><div class="menu-btn" data-action="reset-cover">Reset</div></div>
+            <header class="customize-heading">
+                <div>
+                    <p class="customize-eyebrow">GAME ARTWORK</p>
+                    <h2 id="customizeGameTitle">Customization</h2>
                 </div>
-                <div class="artwork-row" data-artwork-type="background">
-                    <div class="artwork-preview" data-preview="background"></div>
-                    <div><h3>Background</h3><p>Background images are displayed at the top of game detail pages.</p></div>
-                    <div class="artwork-actions"><div class="menu-btn" data-action="background">Change</div><div class="menu-btn" data-action="reset-background">Reset</div></div>
-                </div>
-                <div class="artwork-row" data-artwork-type="icon">
-                    <div class="artwork-preview" data-preview="icon"></div>
-                    <div><h3>Icon</h3><p>Icons are displayed beside games in list views.</p></div>
-                    <div class="artwork-actions"><div class="menu-btn" data-action="icon">Change</div><div class="menu-btn" data-action="reset-icon">Reset</div></div>
-                </div>
-                <div class="artwork-row logo-artwork-row" data-artwork-type="logo">
-                    <div class="artwork-preview" data-preview="logo"></div>
-                    <div>
-                        <h3>Logo</h3>
-                        <p>Logo images are displayed on top of the background image on game details pages.</p>
-                        <div id="logoLivePreview" class="logo-live-preview"></div>
-                        <p class="logo-preview-hint">Choose a preset, or select Custom and drag the logo. Snap uses a 5% grid.</p>
-                        <label for="gameLogoScale" style="display: flex; justify-content: space-between; margin-top: 10px; font-size: 0.75rem; color: #888;">
-                            <span>Scale</span><span id="gameLogoScaleValue">100%</span>
-                        </label>
-                        <input type="range" id="gameLogoScale" min="25" max="250" step="5" value="100" style="width: 100%;">
-                        <label for="gameLogoPosition" style="display: block; margin-top: 10px; font-size: 0.75rem; color: #888;">Position</label>
-                        <select id="gameLogoPosition" style="width: 100%; margin-top: 4px; padding: 8px; background: rgba(0,0,0,0.4); color: white; border: 1px solid rgba(255,255,255,0.1); border-radius: 6px;">
-                            <option value="bottom-left">Bottom Left</option>
-                            <option value="bottom-right">Bottom Right</option>
-                            <option value="top-left">Top Left</option>
-                            <option value="top-right">Top Right</option>
-                            <option value="center">Center</option>
-                            <option value="custom">Custom</option>
-                        </select>
-                        <label style="display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 0.8rem; color: #ddd;">
-                            <input type="checkbox" id="gameLogoSnapToGrid">
-                            <span>Snap to grid</span>
-                        </label>
+                <button class="menu-btn customize-close" type="button" data-action="cancel">Close</button>
+            </header>
+            <div id="customizeOptionsList" class="customize-editor">
+                <section class="customize-preview-column" aria-label="Artwork preview">
+                    <div class="customize-preview-toolbar" role="group" aria-label="Preview location">
+                        <button class="customize-view-option active" type="button" data-customize-mode="library" aria-pressed="true">Library</button>
+                        <button class="customize-view-option" type="button" data-customize-mode="details" aria-pressed="false">Details</button>
                     </div>
-                    <div class="artwork-actions"><div class="menu-btn" data-action="logo">Change</div><div class="menu-btn" data-action="reset-logo">Reset</div></div>
-                </div>
-                <div class="menu-btn" data-action="cancel" style="margin-top: 14px; text-align: center;">Close</div>
+                    <div class="customize-preview-stage">
+                        <div id="customizeLibraryPreview" class="customize-preview-view">
+                            <div class="customize-library-card">
+                                <div class="customize-library-cover" data-preview="cover"></div>
+                                <div class="customize-library-icon" data-preview="icon"></div>
+                                <strong id="customizePreviewName"></strong>
+                            </div>
+                        </div>
+                        <div id="customizeDetailsPreview" class="customize-preview-view" hidden>
+                            <div id="logoLivePreview" class="logo-live-preview" role="img" aria-label="Game details artwork preview"></div>
+                            <p class="customize-preview-caption">Game details artwork</p>
+                        </div>
+                    </div>
+                </section>
+                <section class="customize-artwork-panel" aria-label="Game artwork controls">
+                    <header class="customize-artwork-heading">
+                        <h3>Artwork</h3>
+                        <span>Changes save automatically</span>
+                    </header>
+                    <div class="customize-asset-list">
+                        <div class="artwork-row" data-artwork-type="cover">
+                            <div class="artwork-preview" data-preview="cover"></div>
+                            <div class="artwork-copy"><h3>Cover</h3><p data-artwork-status="cover">No custom artwork</p></div>
+                            <div class="artwork-actions"><button class="menu-btn" type="button" data-action="cover">Choose</button><button class="menu-btn" type="button" data-action="reset-cover">Reset</button></div>
+                        </div>
+                        <div class="artwork-row" data-artwork-type="background">
+                            <div class="artwork-preview" data-preview="background"></div>
+                            <div class="artwork-copy"><h3>Background</h3><p data-artwork-status="background">No custom artwork</p></div>
+                            <div class="artwork-actions"><button class="menu-btn" type="button" data-action="background">Choose</button><button class="menu-btn" type="button" data-action="reset-background">Reset</button></div>
+                        </div>
+                        <div class="artwork-row" data-artwork-type="icon">
+                            <div class="artwork-preview" data-preview="icon"></div>
+                            <div class="artwork-copy"><h3>Icon</h3><p data-artwork-status="icon">No custom artwork</p></div>
+                            <div class="artwork-actions"><button class="menu-btn" type="button" data-action="icon">Choose</button><button class="menu-btn" type="button" data-action="reset-icon">Reset</button></div>
+                        </div>
+                        <div class="artwork-row logo-artwork-row" data-artwork-type="logo">
+                            <div class="artwork-preview" data-preview="logo"></div>
+                            <div class="artwork-copy"><h3>Logo</h3><p data-artwork-status="logo">No custom artwork</p></div>
+                            <div class="artwork-actions"><button class="menu-btn" type="button" data-action="logo">Choose</button><button class="menu-btn" type="button" data-action="reset-logo">Reset</button></div>
+                            <details class="customize-logo-controls">
+                                <summary>Logo placement</summary>
+                                <label for="gameLogoScale"><span>Scale</span><output id="gameLogoScaleValue">100%</output></label>
+                                <input type="range" id="gameLogoScale" min="25" max="250" step="5" value="100">
+                                <label for="gameLogoPosition">Position</label>
+                                <select id="gameLogoPosition">
+                                    <option value="bottom-left">Bottom Left</option>
+                                    <option value="bottom-right">Bottom Right</option>
+                                    <option value="top-left">Top Left</option>
+                                    <option value="top-right">Top Right</option>
+                                    <option value="center">Center</option>
+                                    <option value="custom">Custom</option>
+                                </select>
+                                <label class="customize-snap-toggle">
+                                    <input type="checkbox" id="gameLogoSnapToGrid">
+                                    <span>Snap to grid</span>
+                                </label>
+                                <p class="logo-preview-hint">Choose Custom to drag the logo in the Details preview.</p>
+                            </details>
+                        </div>
+                    </div>
+                </section>
             </div>
         </div>
     </div>
@@ -1313,9 +1359,14 @@
     </div>
 
     <div class="footer">
-        <div class="glyph-item"><div id="footerAGlyph" class="glyph a"></div> <span id="aLabel">Select / Play</span></div>
-        <div class="glyph-item"><div id="footerXGlyph" class="glyph x"></div> <span id="xLabel">Options</span></div>
+        <div class="footer-brand" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M7.5 8h9a4 4 0 0 1 3.9 3.1l.8 4.1a2 2 0 0 1-3.1 2.1L14.7 15H9.3l-3.4 2.3a2 2 0 0 1-3.1-2.1l.8-4.1A4 4 0 0 1 7.5 8Z"/><path d="M8 10v4m-2-2h4"/><circle cx="16" cy="11" r=".7"/><circle cx="18" cy="13" r=".7"/></svg>
+            <span>CONTROLS</span>
+        </div>
+        <div class="glyph-item"><div id="footerYGlyph" class="glyph y"></div> <span id="yLabel">Options</span></div>
+        <div class="glyph-item"><div id="footerAGlyph" class="glyph a"></div> <span id="aLabel">Select</span></div>
         <div class="glyph-item"><div id="footerBGlyph" class="glyph b"></div> <span id="bLabel">Back</span></div>
+        <div class="glyph-item"><div id="footerXGlyph" class="glyph x"></div> <span id="xLabel">Launch</span></div>
         <div class="glyph-item"><div class="glyph scroll-glyph" aria-hidden="true"><span>RS</span></div> <span>Scroll</span></div>
         <div class="glyph-item"><div class="glyph combo-glyph" aria-hidden="true"><span>VIEW</span><span class="combo-plus">+</span><span>MENU</span></div> <span id="fullscreenComboLabel">Fullscreen</span></div>
     </div>

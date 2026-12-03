@@ -72,12 +72,12 @@ html[data-theme="dynamic"] .ambient-layer {
     z-index: -1;
     pointer-events: none;
     background: center / cover no-repeat;
-    filter: blur(80px) saturate(1.6) brightness(0.8);
+    filter: blur(80px) saturate(1.15) brightness(1);
     opacity: 0;
     transition: opacity 1s var(--m-ease, ease);
     /* No app-region here: a full-window "no-drag" layer would make the window impossible to move. */
 }
-html[data-theme="dynamic"] .ambient-layer.on { opacity: 0.5; }
+html[data-theme="dynamic"] .ambient-layer.on { opacity: 0.62; }
 
 /* Interface style switch (injected into Settings -> Look by ui.js) */
 .ui-style-switch {
@@ -137,8 +137,7 @@ html[data-ui="classic"] #brandSection { display: none; }
 .brand-btn,
 .topbar-card,
 .topbar-actions,
-.footerbar,
-.ctrl-btn { display: none; }
+.footerbar { display: none; }
 
 
 /* ==========================================================================
@@ -536,8 +535,7 @@ html[data-ui="modern"] .dp-last-played { flex: 1 1 auto; min-width: 0; }
 html[data-ui="modern"] .dp-last-played-value { font-size: 1rem; font-weight: 650; }
 
 html[data-ui="modern"] .dp-management-actions { flex: none; margin-left: auto; display: flex; align-items: center; gap: 8px; }
-html[data-ui="modern"] .dp-management-actions .dash-btn,
-html[data-ui="modern"] .dp-management-actions .ctrl-btn {
+html[data-ui="modern"] .dp-management-actions .dash-btn {
     position: relative;
     display: grid;
     place-items: center;
@@ -553,8 +551,7 @@ html[data-ui="modern"] .dp-management-actions .ctrl-btn {
     border-radius: var(--r-3, 14px);
     transition: background 0.2s var(--m-ease), border-color 0.2s var(--m-ease), transform 0.2s var(--m-ease);
 }
-html[data-ui="modern"] .dp-management-actions .dash-btn::before,
-html[data-ui="modern"] .dp-management-actions .ctrl-btn::before {
+html[data-ui="modern"] .dp-management-actions .dash-btn::before {
     content: "";
     width: 20px;
     height: 20px;
@@ -562,25 +559,14 @@ html[data-ui="modern"] .dp-management-actions .ctrl-btn::before {
     -webkit-mask: var(--btn-icon) center / contain no-repeat;
     mask: var(--btn-icon) center / contain no-repeat;
 }
-html[data-ui="modern"] .dp-management-actions .dash-btn:hover,
-html[data-ui="modern"] .dp-management-actions .ctrl-btn:hover {
+html[data-ui="modern"] .dp-management-actions .dash-btn:hover {
     background: color-mix(in srgb, var(--m-on-surface) 16%, transparent);
     border-color: var(--stroke-strong);
 }
-html[data-ui="modern"] .dp-management-actions .dash-btn:active,
-html[data-ui="modern"] .dp-management-actions .ctrl-btn:active { transform: scale(0.95); }
-/* Order from the wireframe: controller, change location, browse */
-html[data-ui="modern"] #dashControllerBtn { --btn-icon: var(--ico-gamepad); order: 0; }
-html[data-ui="modern"] #dashBtnChangePath { --btn-icon: var(--ico-link); order: 1; }
-html[data-ui="modern"] #dashBtnOpenFolder { --btn-icon: var(--ico-folder); order: 2; }
-html[data-ui="modern"] .ctrl-btn:not([hidden]) { display: grid; }
-html[data-ui="modern"] .ctrl-btn[hidden] { display: none !important; }
-html[data-ui="modern"] .ctrl-btn[data-level="full"] {
-    color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 16%, transparent);
-    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-}
-html[data-ui="modern"] .ctrl-btn[data-level="partial"] { opacity: 0.85; border-style: dashed; }
+html[data-ui="modern"] .dp-management-actions .dash-btn:active { transform: scale(0.95); }
+/* Order from the wireframe: change location, browse */
+html[data-ui="modern"] #dashBtnChangePath { --btn-icon: var(--ico-link); order: 0; }
+html[data-ui="modern"] #dashBtnOpenFolder { --btn-icon: var(--ico-folder); order: 1; }
 
 /* Sections scroll up over the pinned hero, so they are opaque */
 html[data-ui="modern"] .dp-screenshots,

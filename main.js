@@ -316,7 +316,7 @@ ipcMain.on('show-game-context-menu', (event, gameData) => {
         fullscreenable: false,
         skipTaskbar: true,
         alwaysOnTop: true,
-        hasShadow: true,
+        hasShadow: false,
         backgroundColor: '#00000000',
         webPreferences: { nodeIntegration: true, contextIsolation: false }
     });

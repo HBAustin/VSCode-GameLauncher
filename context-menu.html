@@ -6,7 +6,7 @@
         * { box-sizing: border-box; }
         html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; }
         body {
-            padding: 5px;
+            padding: 8px;
             color: var(--menu-text, #f2f3f5);
             font: 13px "Segoe UI Variable", "Segoe UI", -apple-system, sans-serif;
             -webkit-app-region: no-drag;
@@ -15,31 +15,26 @@
             height: 100%;
             overflow-y: auto;
             padding: 5px;
-            border: 1px solid rgba(255,255,255,.14);
-            border-radius: 14px;
-            background-color: #17171a;
-            background-image: linear-gradient(
-                color-mix(in srgb, var(--menu-surface, #17171a) 94%, #fff 6%),
-                color-mix(in srgb, var(--menu-surface, #17171a) 94%, #fff 6%)
-            );
-            box-shadow: 0 12px 32px rgba(0,0,0,.42), inset 0 1px rgba(255,255,255,.08);
+            border-radius: 6px;
+            background: var(--menu-surface, #17171a);
+            box-shadow: 0 8px 22px rgba(0,0,0,.24);
         }
         .heading {
             display: flex;
             align-items: center;
             gap: 9px;
             min-width: 0;
-            height: 42px;
-            padding: 0 7px 6px;
-            border-bottom: 1px solid rgba(255,255,255,.1);
+            height: 40px;
+            padding: 0 7px 5px;
+            border-bottom: 1px solid color-mix(in srgb, var(--menu-text, #f2f3f5) 12%, transparent);
             margin-bottom: 4px;
         }
         .thumb {
             flex: none;
-            width: 29px;
-            height: 29px;
-            border: 1px solid rgba(255,255,255,.14);
-            border-radius: 8px;
+            width: 28px;
+            height: 28px;
+            border: 1px solid color-mix(in srgb, var(--menu-text, #f2f3f5) 12%, transparent);
+            border-radius: 4px;
             background: rgba(255,255,255,.06) center / cover no-repeat;
         }
         .game-name {
@@ -58,7 +53,7 @@
             height: 32px;
             padding: 0 9px;
             border: 0;
-            border-radius: 8px;
+            border-radius: 4px;
             background: transparent;
             color: inherit;
             font: inherit;
@@ -66,7 +61,9 @@
             cursor: pointer;
             -webkit-app-region: no-drag;
         }
-        button:hover, button:focus-visible { outline: none; background: rgba(255,255,255,.09); }
+        button:hover { background: color-mix(in srgb, var(--menu-accent, #fc9677) 12%, transparent); }
+        button:focus-visible { outline: 2px solid color-mix(in srgb, var(--menu-accent, #fc9677) 65%, transparent); outline-offset: -2px; }
+        button:disabled { opacity: .48; cursor: default; }
         button svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
         button.primary {
             margin-bottom: 3px;
@@ -74,10 +71,11 @@
             color: var(--menu-contrast, #1a1517);
             font-weight: 700;
         }
-        button.primary:hover, button.primary:focus-visible { filter: brightness(1.08); background: var(--menu-accent, #fc9677); }
+        button.primary:hover { filter: brightness(1.05); background: var(--menu-accent, #fc9677); }
+        button.primary:focus-visible { background: var(--menu-accent, #fc9677); }
         button.danger { color: #ff8585; }
-        button.danger:hover, button.danger:focus-visible { background: rgba(255,80,80,.14); }
-        .separator { height: 1px; margin: 4px 8px; background: rgba(255,255,255,.11); }
+        button.danger:hover { background: rgba(255,80,80,.12); }
+        .separator { height: 1px; margin: 4px 8px; background: color-mix(in srgb, var(--menu-text, #f2f3f5) 12%, transparent); }
     </style>
 </head>
 <body>
@@ -100,6 +98,17 @@
     </main>
     <script>
         const { ipcRenderer } = require('electron');
+        const getMenuItems = () => [...document.querySelectorAll('button[data-action]:not(:disabled)')];
+        function moveMenuFocus(delta) {
+            const items = getMenuItems();
+            if (!items.length) return;
+            const current = items.indexOf(document.activeElement);
+            const next = current < 0
+                ? (delta > 0 ? 0 : items.length - 1)
+                : (current + delta + items.length) % items.length;
+            items[next].focus();
+        }
+
         ipcRenderer.on('init-game-context-menu', (event, data) => {
             const root = document.documentElement;
             const theme = data.theme || {};
@@ -117,17 +126,44 @@
             document.querySelectorAll('button[data-action]').forEach((button) => {
                 button.addEventListener('click', () => ipcRenderer.send('game-context-menu-action', button.dataset.action));
             });
-            document.querySelector('[data-action="play"]').focus();
+            document.querySelector('button[data-action]:not(:disabled)')?.focus();
         });
         window.addEventListener('keydown', (event) => {
             if (event.key === 'Escape') window.close();
             if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
             event.preventDefault();
-            const items = [...document.querySelectorAll('button[data-action]')];
-            const current = items.indexOf(document.activeElement);
-            const delta = event.key === 'ArrowDown' ? 1 : -1;
-            items[(current + delta + items.length) % items.length].focus();
+            moveMenuFocus(event.key === 'ArrowDown' ? 1 : -1);
         });
+
+        let previousButtons = [];
+        let gamepadInitialized = false;
+        function pollGamepad() {
+            const gamepad = Array.from(navigator.getGamepads ? navigator.getGamepads() : [])
+                .find((candidate) => candidate && candidate.connected);
+            if (gamepad) {
+                if (!gamepadInitialized) {
+                    previousButtons = gamepad.buttons.map((button) => button.pressed);
+                    gamepadInitialized = true;
+                } else {
+                    const justPressed = (index) => !!gamepad.buttons[index]?.pressed && !previousButtons[index];
+                    if (justPressed(12)) moveMenuFocus(-1);
+                    if (justPressed(13)) moveMenuFocus(1);
+                    if (justPressed(0)) {
+                        const items = getMenuItems();
+                        const activeItem = items.includes(document.activeElement) ? document.activeElement : items[0];
+                        activeItem?.click();
+                    }
+                    if (justPressed(1)) window.close();
+                    previousButtons = gamepad.buttons.map((button) => button.pressed);
+                }
+            } else {
+                previousButtons = [];
+                gamepadInitialized = false;
+            }
+            requestAnimationFrame(pollGamepad);
+        }
+        requestAnimationFrame(pollGamepad);
+
         document.addEventListener('contextmenu', (event) => event.preventDefault());
     </script>
 </body>

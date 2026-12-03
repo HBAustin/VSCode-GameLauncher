@@ -1362,11 +1362,29 @@ function getLogoScale(game) {
 function applyLogoImageScale(image, game, container) {
     if (!image.naturalWidth || !image.naturalHeight) return;
     const windowScale = Math.max(0.45, Math.min(1.25, (container?.clientWidth || 1200) / 1200));
-    const height = 64 * (getLogoScale(game) / 100) * windowScale;
+    let height = 64 * (getLogoScale(game) / 100) * windowScale;
+    let width = height * image.naturalWidth / image.naturalHeight;
+    if (container?.id === 'logoLivePreview' && container.clientWidth && container.clientHeight) {
+        const fitScale = Math.min(1, container.clientWidth * 0.84 / width, container.clientHeight * 0.72 / height);
+        height *= fitScale;
+        width *= fitScale;
+    }
     image.style.maxWidth = 'none';
     image.style.maxHeight = 'none';
     image.style.height = `${height}px`;
-    image.style.width = `${height * image.naturalWidth / image.naturalHeight}px`;
+    image.style.width = `${width}px`;
+    if (container?.id === 'logoLivePreview' && game?.heroLogoPosition === 'custom') {
+        const previewBounds = container.getBoundingClientRect();
+        const imageBounds = image.getBoundingClientRect();
+        if (previewBounds.width && previewBounds.height) {
+            const insetX = Math.min(49, imageBounds.width / previewBounds.width * 50);
+            const insetY = Math.min(49, imageBounds.height / previewBounds.height * 50);
+            const x = Math.max(insetX, Math.min(100 - insetX, Number(game.heroLogoX) || 50));
+            const y = Math.max(insetY, Math.min(100 - insetY, Number(game.heroLogoY) || 50));
+            image.style.left = `${x}%`;
+            image.style.top = `${y}%`;
+        }
+    }
 }
 
 function applyLogoPosition(element, position, game = {}) {
@@ -1498,15 +1516,18 @@ if (logoLivePreview) {
         const rect = logoLivePreview.getBoundingClientRect();
         let x = ((event.clientX - rect.left) / rect.width) * 100;
         let y = ((event.clientY - rect.top) / rect.height) * 100;
+        const logoImage = logoLivePreview.querySelector('img');
+        const logoBounds = logoImage?.getBoundingClientRect();
+        const insetX = logoBounds ? Math.min(49, logoBounds.width / rect.width * 50) : 5;
+        const insetY = logoBounds ? Math.min(49, logoBounds.height / rect.height * 50) : 5;
         if (game.heroLogoSnapToGrid) {
             const gridStep = 5;
             const horizontalStep = gridStep * rect.height / rect.width;
             x = Math.round(x / horizontalStep) * horizontalStep;
             y = Math.round(y / gridStep) * gridStep;
         }
-        game.heroLogoX = Math.max(5, Math.min(95, x));
-        game.heroLogoY = Math.max(5, Math.min(95, y));
-        const logoImage = logoLivePreview.querySelector('img');
+        game.heroLogoX = Math.max(insetX, Math.min(100 - insetX, x));
+        game.heroLogoY = Math.max(insetY, Math.min(100 - insetY, y));
         if (logoImage) applyLogoPosition(logoImage, 'custom', game);
         if (selectedListId === currentEditingId) applyHeroLogoSettings(game);
     });
@@ -1547,6 +1568,90 @@ function parseSteamRecommendations(html) {
         .filter((game) => game.appId && game.name && game.image);
 }
 
+const screenshotViewer = document.getElementById('dpScreenshotViewer');
+const screenshotViewerImage = document.getElementById('dpScreenshotViewerImage');
+const screenshotViewerTitle = document.getElementById('dpScreenshotViewerTitle');
+const screenshotViewerCount = document.getElementById('dpScreenshotViewerCount');
+let screenshotViewerIndex = 0;
+let screenshotGalleryFocusIndex = 0;
+let relatedGamesFocusIndex = 0;
+let screenshotViewerReturnZone = 'detail-panel';
+let screenshotViewerReturnDashFocusIndex = 0;
+let screenshotViewerReturnFocus = null;
+
+function getScreenshotViewerFrames() {
+    return Array.from(document.querySelectorAll('#dpScreenshotGrid .dp-screenshot'));
+}
+
+function getScreenshotViewerImages() {
+    return getScreenshotViewerFrames()
+        .map((frame) => frame.querySelector('img'))
+        .filter(Boolean);
+}
+
+function getRelatedGameCards() {
+    return Array.from(document.querySelectorAll('#relatedGamesGrid .related-game-card'));
+}
+
+function updateScreenshotViewer() {
+    const images = getScreenshotViewerImages();
+    const image = images[screenshotViewerIndex];
+    if (!image || !screenshotViewerImage || !screenshotViewerTitle || !screenshotViewerCount) return;
+
+    screenshotViewerImage.src = image.currentSrc || image.src;
+    screenshotViewerImage.alt = image.alt;
+    screenshotViewerTitle.textContent = image.alt;
+    screenshotViewerCount.textContent = `${screenshotViewerIndex + 1} / ${images.length}`;
+    document.getElementById('dpScreenshotViewerPrev').disabled = images.length < 2;
+    document.getElementById('dpScreenshotViewerNext').disabled = images.length < 2;
+}
+
+function openScreenshotViewer(index, trigger) {
+    const images = getScreenshotViewerImages();
+    if (!screenshotViewer || !images.length) return;
+
+    screenshotViewerReturnZone = currentZone;
+    screenshotViewerReturnDashFocusIndex = dashFocusIndex;
+    screenshotViewerReturnFocus = trigger
+        || (document.activeElement !== document.body && document.activeElement.getClientRects().length
+            ? document.activeElement
+            : document.getElementById('dpPlayBtn'));
+    screenshotViewerIndex = Math.max(0, Math.min(index, images.length - 1));
+    screenshotViewer.hidden = false;
+    updateScreenshotViewer();
+    currentZone = 'screenshot-viewer';
+    if (isControllerMode) applyFocus();
+    else document.getElementById('dpScreenshotViewerClose').focus();
+}
+
+function closeScreenshotViewer() {
+    if (!screenshotViewer || screenshotViewer.hidden) return;
+
+    screenshotViewer.hidden = true;
+    screenshotViewerImage?.removeAttribute('src');
+    currentZone = screenshotViewerReturnZone;
+    dashFocusIndex = screenshotViewerReturnDashFocusIndex;
+    if (screenshotViewerReturnFocus?.isConnected) {
+        screenshotViewerReturnFocus.focus({ preventScroll: true });
+    }
+    if (isControllerMode) applyFocus();
+}
+
+function moveScreenshotViewer(direction) {
+    if (!screenshotViewer || screenshotViewer.hidden) return;
+    const images = getScreenshotViewerImages();
+    if (images.length < 2) return;
+    screenshotViewerIndex = (screenshotViewerIndex + direction + images.length) % images.length;
+    updateScreenshotViewer();
+}
+
+document.getElementById('dpScreenshotViewerClose').addEventListener('click', closeScreenshotViewer);
+document.getElementById('dpScreenshotViewerPrev').addEventListener('click', () => moveScreenshotViewer(-1));
+document.getElementById('dpScreenshotViewerNext').addEventListener('click', () => moveScreenshotViewer(1));
+screenshotViewer.addEventListener('click', (event) => {
+    if (event.target === screenshotViewer) closeScreenshotViewer();
+});
+
 function renderSteamMedia(selectedId, media) {
     const game = gameData[selectedId];
     const screenshotGrid = document.getElementById('dpScreenshotGrid');
@@ -1566,24 +1671,30 @@ function renderSteamMedia(selectedId, media) {
     } else if (media?.success && media.screenshots.length) {
         screenshotStatus.textContent = '';
         media.screenshots.forEach((source, index) => {
-            const frame = document.createElement('div');
+            const frame = document.createElement('button');
+            frame.type = 'button';
             frame.className = 'dp-screenshot';
             const image = document.createElement('img');
             image.src = source;
             image.alt = `${game.name} screenshot ${index + 1}`;
             image.loading = 'lazy';
             frame.appendChild(image);
+            frame.setAttribute('aria-label', `View ${image.alt}`);
+            frame.addEventListener('click', () => openScreenshotViewer(index, frame));
             screenshotGrid.appendChild(frame);
         });
     } else if (game.background || game.cover) {
         screenshotStatus.textContent = 'Steam screenshots are unavailable; showing saved artwork.';
-        const frame = document.createElement('div');
+        const frame = document.createElement('button');
+        frame.type = 'button';
         frame.className = 'dp-screenshot';
         const image = document.createElement('img');
         image.src = artworkUrl(game.background || game.cover);
         image.alt = `${game.name} saved artwork`;
         image.loading = 'lazy';
         frame.appendChild(image);
+        frame.setAttribute('aria-label', `View ${image.alt}`);
+        frame.addEventListener('click', () => openScreenshotViewer(0, frame));
         screenshotGrid.appendChild(frame);
     } else {
         screenshotStatus.textContent = media?.error || 'No screenshots are available for this title.';
@@ -1921,15 +2032,42 @@ function closeModal() {
 function updateCustomizePreviews(game, forceReload = false) {
     updateGameLogoControls(game);
     updateLogoLivePreview(game, forceReload);
+    const gameTitle = game?.name || 'Game artwork';
+    const title = document.getElementById('customizeGameTitle');
+    const tileName = document.getElementById('customizePreviewName');
+    const listName = document.getElementById('customizeListName');
+    if (title) title.textContent = gameTitle;
+    if (tileName) tileName.textContent = gameTitle;
+    if (listName) listName.textContent = gameTitle;
     ['cover', 'background', 'logo', 'icon'].forEach(type => {
-        const preview = document.querySelector(`[data-preview="${type}"]`);
-        if (!preview) return;
         const assetPath = game[type];
-        preview.style.backgroundImage = assetPath
-            ? `url('${artworkUrl(assetPath, true)}')`
-            : 'none';
+        document.querySelectorAll(`[data-preview="${type}"]`).forEach(preview => {
+            preview.style.backgroundImage = assetPath
+                ? `url('${artworkUrl(assetPath, true)}')`
+                : 'none';
+        });
+        const status = document.querySelector(`[data-artwork-status="${type}"]`);
+        const resetButton = document.querySelector(`[data-action="reset-${type}"]`);
+        if (status) status.textContent = assetPath ? 'Custom artwork selected' : 'No custom artwork';
+        if (resetButton) resetButton.disabled = !assetPath;
     });
 }
+
+document.querySelectorAll('[data-customize-mode]').forEach(button => {
+    button.addEventListener('click', () => {
+        const mode = button.dataset.customizeMode;
+        document.querySelectorAll('[data-customize-mode]').forEach(option => {
+            const active = option === button;
+            option.classList.toggle('active', active);
+            option.setAttribute('aria-pressed', String(active));
+        });
+        document.getElementById('customizeLibraryPreview').hidden = mode !== 'library';
+        document.getElementById('customizeDetailsPreview').hidden = mode !== 'details';
+        if (mode === 'details' && currentEditingId && gameData[currentEditingId]) {
+            updateLogoLivePreview(gameData[currentEditingId]);
+        }
+    });
+});
 
 async function executeAction(action) {
     if (!currentEditingId || !gameData[currentEditingId]) return;
@@ -1948,6 +2086,7 @@ async function executeAction(action) {
         'open-customize': () => { 
             closeModal(); 
             updateCustomizePreviews(gObj);
+            document.querySelector('[data-customize-mode="library"]').click();
             openModal('customize'); 
         },
         'open-file-location': () => { if (gObj.folder || gObj.path) ipcRenderer.send('open-file-location', gObj.folder || gObj.path); closeModal(); },
@@ -2122,6 +2261,28 @@ window.addEventListener('keydown', (e) => {
         ipcRenderer.send('set-fullscreen', !isFullScreenMode);
         return;
     }
+    if (screenshotViewer && !screenshotViewer.hidden) {
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+            moveScreenshotViewer(e.key === 'ArrowLeft' ? -1 : 1);
+            e.preventDefault();
+            return;
+        }
+        if (e.key === 'Escape') {
+            closeScreenshotViewer();
+            e.preventDefault();
+            return;
+        }
+        if (e.key === 'Tab') {
+            const controls = Array.from(screenshotViewer.querySelectorAll('button:not(:disabled)'));
+            const currentIndex = controls.indexOf(document.activeElement);
+            const nextIndex = e.shiftKey
+                ? (currentIndex <= 0 ? controls.length - 1 : currentIndex - 1)
+                : (currentIndex < 0 || currentIndex === controls.length - 1 ? 0 : currentIndex + 1);
+            controls[nextIndex]?.focus();
+            e.preventDefault();
+            return;
+        }
+    }
     if (document.activeElement !== librarySearch && document.activeElement !== document.getElementById('renameInput') && document.activeElement !== document.getElementById('steamGridApiKey')) {
         setControllerActive(false);
     }
@@ -2140,19 +2301,24 @@ function updateGlyphs(gamepadId) {
     const id = gamepadId.toLowerCase();
     const isPS = id.includes('dualshock') || id.includes('dualsense') || id.includes('wireless controller') || id.includes('playstation');
     
-    document.getElementById('aLabel').innerText = "Select / Play";
-    document.getElementById('xLabel').innerText = "Options";
+    document.getElementById('aLabel').innerText = "Select";
+    document.getElementById('xLabel').innerText = "Launch";
+    document.getElementById('yLabel').innerText = "Options";
     document.getElementById('bLabel').innerText = "Back";
     document.getElementById('fullscreenComboLabel').innerText = isPS
         ? "Hold Share + Options"
         : "Fullscreen";
     
-    const footerGlyphs = document.querySelectorAll('.footer .glyph');
-    if (footerGlyphs.length >= 3) {
-        footerGlyphs[0].className = 'glyph ' + (isPS ? 'ps-cross' : 'a');
-        footerGlyphs[1].className = 'glyph ' + (isPS ? 'ps-square' : 'x');
-        footerGlyphs[2].className = 'glyph ' + (isPS ? 'ps-circle' : 'b');
-    }
+    const glyphs = [
+        ['footerAGlyph', isPS ? 'ps-cross' : 'a'],
+        ['footerXGlyph', isPS ? 'ps-square' : 'x'],
+        ['footerYGlyph', isPS ? 'ps-triangle' : 'y'],
+        ['footerBGlyph', isPS ? 'ps-circle' : 'b'],
+    ];
+    glyphs.forEach(([id, className]) => {
+        const glyph = document.getElementById(id);
+        if (glyph) glyph.className = `glyph ${className}`;
+    });
 }
 
 function getControllerHeaderElements() {
@@ -2177,11 +2343,14 @@ const detailButtons = () => [
 function applyFocus() {
     if (!isControllerMode) return;
 
-    document.querySelectorAll('.game-card, .menu-btn, .ctx-item, #renameInput, .dash-btn, #dpPlayBtn, #dpFullscreenSort, #dpFullscreenBack, .hb-options-card .focused').forEach(el => el.classList.remove('focused'));
+    document.querySelectorAll('.game-card, .menu-btn, .ctx-item, #renameInput, .dash-btn, #dpPlayBtn, #dpFullscreenSort, #dpFullscreenBack, #dpScreenshotGrid .dp-screenshot.focused, #relatedGamesGrid .related-game-card.focused, #dpScreenshotViewer .focused, .hb-options-card .focused').forEach(el => el.classList.remove('focused'));
     document.querySelectorAll('.artwork-row').forEach(el => el.classList.remove('controller-focused'));
     document.querySelectorAll('[data-header-idx]').forEach(el => el.classList.remove('header-focused'));
 
-    if (currentZone === 'contextModal') {
+    if (currentZone === 'screenshot-viewer') {
+        document.getElementById('dpScreenshotViewerClose')?.classList.add('focused');
+    }
+    else if (currentZone === 'contextModal') {
         const ctxBtns = document.querySelectorAll('#contextOptionsList .menu-btn');
         if (ctxBtns[modalFocusIndex]) ctxBtns[modalFocusIndex].classList.add('focused');
     }
@@ -2255,13 +2424,31 @@ function applyFocus() {
             btns[dashFocusIndex].classList.add('focused');
         }
     }
+    else if (currentZone === 'screenshot-gallery') {
+        const frames = getScreenshotViewerFrames();
+        if (frames.length) {
+            screenshotGalleryFocusIndex = Math.max(0, Math.min(screenshotGalleryFocusIndex, frames.length - 1));
+            const focusedFrame = frames[screenshotGalleryFocusIndex];
+            focusedFrame.classList.add('focused');
+            focusedFrame.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+        }
+    }
+    else if (currentZone === 'related-gallery') {
+        const cards = getRelatedGameCards();
+        if (cards.length) {
+            relatedGamesFocusIndex = Math.max(0, Math.min(relatedGamesFocusIndex, cards.length - 1));
+            const focusedCard = cards[relatedGamesFocusIndex];
+            focusedCard.classList.add('focused');
+            focusedCard.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+        }
+    }
 }
 
 function getControllerScrollTarget(axis, direction) {
     let page;
     if (currentZone === 'library') {
         page = library;
-    } else if (currentZone === 'detail-panel') {
+    } else if (currentZone === 'detail-panel' || currentZone === 'screenshot-gallery' || currentZone === 'related-gallery') {
         page = document.getElementById('dp-content-state');
     } else if (currentZone === 'settingsModal') {
         page = document.querySelector('#settingsModal .settings-panels');
@@ -2284,7 +2471,7 @@ function getControllerScrollTarget(axis, direction) {
     const clientSizeProperty = axis === 'horizontal' ? 'clientWidth' : 'clientHeight';
     const positionProperty = axis === 'horizontal' ? 'scrollLeft' : 'scrollTop';
     const candidates = [page, ...page.querySelectorAll('*')];
-    return candidates.find((element) => {
+    const scrollableCandidates = candidates.filter((element) => {
         const style = window.getComputedStyle(element);
         const canScroll = element[sizeProperty] > element[clientSizeProperty] + 1
             && ['auto', 'scroll', 'overlay'].includes(style[overflowProperty]);
@@ -2292,7 +2479,31 @@ function getControllerScrollTarget(axis, direction) {
         const position = element[positionProperty];
         const maxPosition = element[sizeProperty] - element[clientSizeProperty];
         return direction < 0 ? position > 0 : position < maxPosition - 1;
-    }) || null;
+    });
+
+    if (axis === 'horizontal' && currentZone === 'screenshot-gallery') {
+        const screenshotGallery = scrollableCandidates.find((element) => element.matches('.dp-screenshot-grid'));
+        if (screenshotGallery) return screenshotGallery;
+    }
+
+    if (axis === 'horizontal' && currentZone === 'related-gallery') {
+        const relatedGallery = scrollableCandidates.find((element) => element.matches('.related-games-grid'));
+        if (relatedGallery) return relatedGallery;
+    }
+
+    if (axis === 'horizontal' && page.id === 'dp-content-state') {
+        const pageRect = page.getBoundingClientRect();
+        const viewportCenter = pageRect.top + page.clientHeight / 2;
+        const visibleGalleries = scrollableCandidates
+            .filter((element) => element.matches('.dp-screenshot-grid, .related-games-grid'))
+            .map((element) => ({ element, rect: element.getBoundingClientRect() }))
+            .filter(({ rect }) => rect.bottom > pageRect.top && rect.top < pageRect.bottom)
+            .sort((a, b) => Math.abs((a.rect.top + a.rect.bottom) / 2 - viewportCenter)
+                - Math.abs((b.rect.top + b.rect.bottom) / 2 - viewportCenter));
+        if (visibleGalleries.length) return visibleGalleries[0].element;
+    }
+
+    return scrollableCandidates[0] || null;
 }
 
 function scrollWithController(gamepad, now) {
@@ -2427,7 +2638,52 @@ function handleGamepadLoop() {
             const left = activeGp.axes[0] < -0.5 || activeGp.buttons[14].pressed;
             const right = activeGp.axes[0] > 0.5 || activeGp.buttons[15].pressed;
 
-            if (currentZone === 'contextModal') {
+            if (currentZone === 'related-gallery') {
+                const lastIndex = getRelatedGameCards().length - 1;
+                if (left && relatedGamesFocusIndex > 0) {
+                    relatedGamesFocusIndex--;
+                    moved = true;
+                }
+                if (right && relatedGamesFocusIndex < lastIndex) {
+                    relatedGamesFocusIndex++;
+                    moved = true;
+                }
+                if (up) {
+                    currentZone = 'screenshot-gallery';
+                    moved = true;
+                }
+            }
+            else if (currentZone === 'screenshot-gallery') {
+                const lastIndex = getScreenshotViewerFrames().length - 1;
+                if (left && screenshotGalleryFocusIndex > 0) {
+                    screenshotGalleryFocusIndex--;
+                    moved = true;
+                }
+                if (right && screenshotGalleryFocusIndex < lastIndex) {
+                    screenshotGalleryFocusIndex++;
+                    moved = true;
+                }
+                if (up) {
+                    currentZone = 'detail-panel';
+                    moved = true;
+                }
+                if (down && getRelatedGameCards().length) {
+                    currentZone = 'related-gallery';
+                    relatedGamesFocusIndex = 0;
+                    moved = true;
+                }
+            }
+            else if (currentZone === 'screenshot-viewer') {
+                if (left && getScreenshotViewerImages().length > 1) {
+                    moveScreenshotViewer(-1);
+                    moved = true;
+                }
+                if (right && getScreenshotViewerImages().length > 1) {
+                    moveScreenshotViewer(1);
+                    moved = true;
+                }
+            }
+            else if (currentZone === 'contextModal') {
                 const btns = document.querySelectorAll('#contextOptionsList .menu-btn');
                 if (down && modalFocusIndex + 1 < btns.length) { modalFocusIndex++; moved = true; }
                 if (up && modalFocusIndex > 0) { modalFocusIndex--; moved = true; }
@@ -2531,7 +2787,12 @@ function handleGamepadLoop() {
             }
             else if (currentZone === 'detail-panel') {
                 const lastDetail = detailButtons().length - 1;
-                if (up && isFullScreenPreviewActive && dashFocusIndex === 1) {
+                const playIndex = detailButtons().indexOf(document.getElementById('dpPlayBtn'));
+                if (down && isFullScreenPreviewActive && dashFocusIndex === playIndex && getScreenshotViewerImages().length) {
+                    currentZone = 'screenshot-gallery';
+                    screenshotGalleryFocusIndex = 0;
+                    moved = true;
+                } else if (up && isFullScreenPreviewActive && dashFocusIndex === 1) {
                     dashFocusIndex = 0;
                     moved = true;
                 } else {
@@ -2552,10 +2813,24 @@ function handleGamepadLoop() {
 
         const pressedA = activeGp.buttons[0].pressed && !lastButtonState[0]; 
         const pressedB = activeGp.buttons[1].pressed && !lastButtonState[1]; 
-        const pressedX = activeGp.buttons[2].pressed && !lastButtonState[2] || (activeGp.buttons[3].pressed && !lastButtonState[3]);
+        const pressedX = !!activeGp.buttons[2]?.pressed && !lastButtonState[2];
+        const pressedY = !!activeGp.buttons[3]?.pressed && !lastButtonState[3];
+        const pressedLeftShoulder = !!activeGp.buttons[4]?.pressed && !lastButtonState[4];
+        const pressedRightShoulder = !!activeGp.buttons[5]?.pressed && !lastButtonState[5];
+
+        if (currentZone === 'screenshot-viewer') {
+            if (pressedLeftShoulder) moveScreenshotViewer(-1);
+            if (pressedRightShoulder) moveScreenshotViewer(1);
+        }
 
         if (pressedA) {
-            if (currentZone === 'settingsModal') {
+            if (currentZone === 'related-gallery') {
+                getRelatedGameCards()[relatedGamesFocusIndex]?.click();
+            } else if (currentZone === 'screenshot-gallery') {
+                getScreenshotViewerFrames()[screenshotGalleryFocusIndex]?.click();
+            } else if (currentZone === 'screenshot-viewer') {
+                closeScreenshotViewer();
+            } else if (currentZone === 'settingsModal') {
                 const focusedElement = settingsFocusedElement;
                 if (focusedElement) {
                     if (focusedElement.matches('input[type="text"], input[type="password"]')) focusedElement.focus();
@@ -2619,7 +2894,15 @@ function handleGamepadLoop() {
         }
 
         if (pressedB) {
-            if (currentZone === 'settingsModal') {
+            if (currentZone === 'related-gallery') {
+                currentZone = getScreenshotViewerFrames().length ? 'screenshot-gallery' : 'detail-panel';
+                applyFocus();
+            } else if (currentZone === 'screenshot-gallery') {
+                currentZone = 'detail-panel';
+                applyFocus();
+            } else if (currentZone === 'screenshot-viewer') {
+                closeScreenshotViewer();
+            } else if (currentZone === 'settingsModal') {
                 closeModal();
             } else if (currentZone === 'launchOptionsModal') {
                 document.querySelector('.hb-dialog.open .hb-options-card .hb-foot .hb-btn:not(.primary)')?.click();
@@ -2652,6 +2935,8 @@ function handleGamepadLoop() {
         }
 
         if (pressedX && currentZone === 'library' && sortedIds[focusIndex]) {
+            launchItem(sortedIds[focusIndex]);
+        } else if (pressedY && currentZone === 'library' && sortedIds[focusIndex]) {
             currentEditingId = sortedIds[focusIndex];
             openModal('context');
         }

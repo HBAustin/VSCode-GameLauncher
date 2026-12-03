@@ -3,13 +3,11 @@
  * Helpers for the Modern interface. Nothing here touches your game data or renderer.js state.
  *   - Builds the Modern layout (top bar, library header with filters, bottom bar) by moving existing elements
  *   - Launcher logo button (user's own image) + menu
- *   - Controller-support icon for the selected game
  *   - "Dynamic" theme: ambient backdrop and accent colour follow the selected game's artwork
  *   - Theme-aware surface colours, in-app right-click menu, resizable game list
  */
 (() => {
     const BRAND_KEY = 'hb-brand';
-    const CTRL_KEY = 'hb-controller';
     const root = document.documentElement;
     const isMac = /Mac/.test(navigator.userAgent);
 
@@ -36,6 +34,10 @@
     }
     const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
     const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    const contrastRatio = (a, b) => {
+        const values = [lum(a), lum(b)].sort((x, y) => y - x);
+        return (values[0] + 0.05) / (values[1] + 0.05);
+    };
     const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 
     function rgbToHsl(r, g, b) {
@@ -88,14 +90,53 @@
         const best = buckets.reduce((a, b) => (b.w > a.w ? b : a));
         if (best.w <= 0) return null;
         const [h, s, l] = rgbToHsl(best.r / best.w, best.g / best.w, best.b / best.w);
-        return hslToRgb(h, Math.max(s, 0.55), Math.min(Math.max(l, 0.6), 0.72));
+        return hslToRgb(h, Math.min(Math.max(s, 0.42), 0.66), Math.min(Math.max(l, 0.5), 0.66));
+    }
+
+    function pickArtworkColor(img) {
+        const S = 32;
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = S;
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        if (!context) return null;
+
+        context.drawImage(img, 0, 0, S, S);
+        let pixels;
+        try { pixels = context.getImageData(0, 0, S, S).data; } catch (_) { return null; }
+
+        let red = 0;
+        let green = 0;
+        let blue = 0;
+        let totalAlpha = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+            const alpha = pixels[i + 3] / 255;
+            red += pixels[i] * alpha;
+            green += pixels[i + 1] * alpha;
+            blue += pixels[i + 2] * alpha;
+            totalAlpha += alpha;
+        }
+
+        if (totalAlpha === 0) return null;
+        return [
+            Math.round(red / totalAlpha),
+            Math.round(green / totalAlpha),
+            Math.round(blue / totalAlpha)
+        ];
+    }
+
+    function tintSurfaceFromArtwork(rgb) {
+        const [h, s, l] = rgbToHsl(rgb[0], rgb[1], rgb[2]);
+        const tonedColor = hslToRgb(h, Math.min(s, 0.52), Math.min(Math.max(l, 0.24), 0.76));
+        const neutralBase = lum(rgb) > 0.179 ? [238, 239, 242] : [20, 22, 27];
+        return mix(neutralBase, tonedColor, 0.4);
     }
 
     // ======================================================================
     // Theme sync: surface colours + the "Dynamic" theme
     // ======================================================================
     const DEFAULT_ACCENT = [252, 150, 119];
-    let dynRGB = null; // dominant colour of the selected game's artwork
+    let dynAccentRGB = null;
+    let dynArtworkRGB = null;
     let lastSig = '';
 
     const themeId = () => {
@@ -110,7 +151,13 @@
         const cs = getComputedStyle(root);
         const bg = cs.getPropertyValue('--bg').trim();
         const text = cs.getPropertyValue('--text').trim();
-        const sig = [id, bg, text, dynRGB ? dynRGB.join(',') : ''].join('|');
+        const sig = [
+            id,
+            bg,
+            text,
+            dynAccentRGB ? dynAccentRGB.join(',') : '',
+            dynArtworkRGB ? dynArtworkRGB.join(',') : ''
+        ].join('|');
         if (sig === lastSig) return;
         lastSig = sig;
 
@@ -119,9 +166,10 @@
         let onSurface;
         let isLightTheme;
         if (id === 'dynamic') {
-            surface = mix([11, 11, 15], dynRGB || DEFAULT_ACCENT, 0.1);
-            // Text follows the panel colour it sits on, so it can never end up dark on dark (or light on light)
-            isLightTheme = lum(surface) > 0.4;
+            surface = dynArtworkRGB ? tintSurfaceFromArtwork(dynArtworkRGB) : [11, 11, 15];
+            const darkText = [21, 21, 26];
+            const lightText = [242, 243, 245];
+            isLightTheme = contrastRatio(surface, darkText) >= contrastRatio(surface, lightText);
             onSurface = isLightTheme ? '#15151a' : '#f2f3f5';
         } else {
             isLightTheme = lum(parseColor(text, [0, 0, 0])) < 0.35; // dark text means a light theme
@@ -135,13 +183,10 @@
         root.style.setProperty('--dyn-text', onSurface);
         root.style.setProperty('--dyn-text-muted', `color-mix(in srgb, ${onSurface} 62%, transparent)`);
         root.style.setProperty('--settings-card', `color-mix(in srgb, rgb(${surface.join(',')}) 88%, ${onSurface} 12%)`);
-        const emptySurface = id === 'dynamic'
-            ? mix(parseColor(bg, [18, 18, 20]), [8, 8, 12], 0.5)
-            : surface;
-        root.style.setProperty('--m-empty-surface', `rgb(${emptySurface.join(',')})`);
+        root.style.setProperty('--m-empty-surface', `rgb(${surface.join(',')})`);
 
         // Accent used by the Dynamic theme
-        const accent = dynRGB || DEFAULT_ACCENT;
+        const accent = dynAccentRGB || DEFAULT_ACCENT;
         root.style.setProperty('--dyn-accent', `rgb(${accent.join(',')})`);
         root.style.setProperty('--dyn-contrast', lum(accent) > 0.179 ? '#111111' : '#ffffff');
     }
@@ -151,7 +196,25 @@
     // Edit the selector list to include or exclude parts of the interface.
     const dynText = document.createElement('style');
     dynText.textContent = `
-    html[data-theme="dynamic"] { color-scheme: dark; }
+    html[data-theme="dynamic"] {
+        --text: var(--dyn-text, #f2f3f5) !important;
+        --header-text: var(--dyn-text, #f2f3f5) !important;
+        --muted: var(--dyn-text-muted, rgba(242,243,245,.62)) !important;
+    }
+    html[data-theme="dynamic"][data-ui="modern"] body,
+    html[data-theme="dynamic"][data-ui="modern"] body.full-screen-mode,
+    html[data-theme="dynamic"][data-ui="modern"] body.full-screen-preview {
+        background: transparent !important;
+        color: var(--dyn-text, #f2f3f5) !important;
+    }
+    html[data-theme="dynamic"][data-ui="modern"] {
+        --shell-soft: color-mix(in srgb, var(--m-surface) 74%, transparent) !important;
+    }
+    html[data-theme="dynamic"][data-ui="modern"] #detail-panel {
+        background: color-mix(in srgb, var(--m-surface) 74%, transparent) !important;
+    }
+    html[data-theme="dynamic"][data-theme-appearance="light"] { color-scheme: light; }
+    html[data-theme="dynamic"][data-theme-appearance="dark"] { color-scheme: dark; }
     html[data-theme="dynamic"] #librarySearch,
     html[data-theme="dynamic"] #librarySearch::placeholder,
     html[data-theme="dynamic"] .sort-control select,
@@ -166,8 +229,23 @@
     html[data-theme="dynamic"] .settings-toggle,
     html[data-theme="dynamic"] .brand-setting,
     html[data-theme="dynamic"] .brand-setting-text,
-    html[data-theme="dynamic"] .brand-setting-text strong,
-    html[data-theme="dynamic"] .modal-content { color: var(--dyn-text, #f2f3f5) !important; }
+    html[data-theme="dynamic"] .brand-setting-text strong { color: var(--dyn-text, #f2f3f5) !important; }
+    html[data-theme="dynamic"] .modal-content {
+        color: var(--dyn-text, #f2f3f5) !important;
+        background: var(--settings-card, var(--m-surface)) !important;
+        border-color: color-mix(in srgb, var(--dyn-text, #f2f3f5) 18%, transparent) !important;
+    }
+    html[data-theme="dynamic"] #contextModal .menu-btn {
+        color: var(--dyn-text, #f2f3f5) !important;
+        background: color-mix(in srgb, var(--m-surface) 92%, var(--m-on-surface) 8%) !important;
+        border-color: color-mix(in srgb, var(--dyn-text, #f2f3f5) 18%, transparent) !important;
+    }
+    html[data-theme="dynamic"] #contextModal .menu-btn:hover,
+    html[data-theme="dynamic"] #contextModal .menu-btn.focused {
+        background: color-mix(in srgb, var(--m-surface) 82%, var(--m-on-surface) 18%) !important;
+    }
+    html[data-theme="dynamic"] .dp-section-eyebrow { color: var(--dyn-text-muted, rgba(242,243,245,.62)) !important; }
+    html[data-theme="dynamic"] .dp-management-actions .dash-btn { color: var(--dyn-text, #f2f3f5) !important; }
     html[data-theme="dynamic"] #librarySearch::placeholder,
     html[data-theme="dynamic"] .dp-last-played-label { color: var(--dyn-text-muted, rgba(242,243,245,.62)) !important; }`;
     document.head.appendChild(dynText);
@@ -175,10 +253,25 @@
     let accentRequest = 0;
     function updateDynamic(artUrl) {
         const request = ++accentRequest;
-        if (!artUrl) { dynRGB = null; syncTheme(); return; }
+        if (!artUrl) {
+            dynAccentRGB = null;
+            dynArtworkRGB = null;
+            syncTheme();
+            return;
+        }
         const img = new Image();
-        img.onload = () => { if (request === accentRequest) { dynRGB = pickAccent(img); syncTheme(); } };
-        img.onerror = () => { if (request === accentRequest) { dynRGB = null; syncTheme(); } };
+        img.onload = () => {
+            if (request !== accentRequest) return;
+            dynAccentRGB = pickAccent(img);
+            dynArtworkRGB = pickArtworkColor(img);
+            syncTheme();
+        };
+        img.onerror = () => {
+            if (request !== accentRequest) return;
+            dynAccentRGB = null;
+            dynArtworkRGB = null;
+            syncTheme();
+        };
         img.src = artUrl;
     }
 
@@ -550,23 +643,17 @@
         if (menu && menu.owner === 'brand') closeMenu();
     });
 
-    // Capture phase lets the game menu use a styled popup window that can extend beyond the launcher.
-    window.addEventListener('contextmenu', (e) => {
-        if (!ipc) return;
-        const card = e.target.closest ? e.target.closest('.game-card') : null;
-        if (!card) { closeMenu(); return; }
-        if (typeof gameData === 'undefined' || !gameData[card.id]) return;
+    function showGameContextMenu(card, x, y) {
+        if (!ipc || typeof gameData === 'undefined' || !gameData[card.id]) return;
         closeMenu();
-        e.preventDefault();
-        e.stopImmediatePropagation();
         const colors = getComputedStyle(root);
         const accentButton = document.getElementById('settingsBtn');
         const surfacePanel = document.getElementById('detail-panel');
         ipc.send('show-game-context-menu', {
             ...gameData[card.id],
             id: card.id,
-            x: e.screenX,
-            y: e.screenY,
+            x,
+            y,
             theme: {
                 accent: accentButton ? getComputedStyle(accentButton).backgroundColor : colors.getPropertyValue('--accent').trim(),
                 contrast: accentButton ? getComputedStyle(accentButton).color : colors.getPropertyValue('--accent-contrast').trim(),
@@ -574,6 +661,17 @@
                 text: surfacePanel ? getComputedStyle(surfacePanel).color : colors.getPropertyValue('--m-on-surface').trim(),
             },
         });
+    }
+
+    // Capture phase lets the game menu use a styled popup window that can extend beyond the launcher.
+    window.addEventListener('contextmenu', (e) => {
+        if (!ipc) return;
+        const card = e.target.closest ? e.target.closest('.game-card') : null;
+        if (!card) { closeMenu(); return; }
+        if (typeof gameData === 'undefined' || !gameData[card.id]) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        showGameContextMenu(card, e.screenX, e.screenY);
     }, true);
 
     ipc?.on('context-menu-launch-options', (event, id) => {
@@ -792,80 +890,6 @@
     const changePathBtn = document.getElementById('dashBtnChangePath');
     if (openFolderBtn) openFolderBtn.title = 'Browse files';
     if (changePathBtn) changePathBtn.title = 'Change game path';
-
-    // ======================================================================
-    // Controller support icon (like Steam)
-    // Shown when Steam lists the selected game as supporting controllers AND a controller
-    // is connected or remembered from before.
-    // ======================================================================
-    const mgmt = document.querySelector('.dp-management-actions');
-    const ctrlBtn = document.createElement('button');
-    ctrlBtn.type = 'button';
-    ctrlBtn.id = 'dashControllerBtn';
-    ctrlBtn.className = 'dash-btn ctrl-btn';
-    ctrlBtn.hidden = true;
-    ctrlBtn.setAttribute('aria-label', 'Controller support');
-    if (mgmt) mgmt.prepend(ctrlBtn);
-
-    function controllerKind(id) {
-        const s = String(id || '').toLowerCase();
-        if (/dualsense|dualshock|playstation|wireless controller|054c/.test(s)) return 'PlayStation';
-        if (/xbox|xinput|microsoft|045e/.test(s)) return 'Xbox';
-        if (/switch|pro controller|nintendo|057e/.test(s)) return 'Switch';
-        return 'Generic';
-    }
-    function rememberController(id) {
-        try { localStorage.setItem(CTRL_KEY, controllerKind(id)); } catch (_) {}
-    }
-    function knownController() {
-        const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter((p) => p && p.connected) : [];
-        if (pads.length) {
-            rememberController(pads[0].id);
-            return { kind: controllerKind(pads[0].id), connected: true };
-        }
-        try {
-            const kind = localStorage.getItem(CTRL_KEY);
-            if (kind) return { kind, connected: false };
-        } catch (_) {}
-        return null;
-    }
-    window.addEventListener('gamepadconnected', (e) => { rememberController(e.gamepad.id); syncController(); });
-
-    let ctrlSig = '';
-    function syncController() {
-        const id = typeof selectedListId !== 'undefined' ? selectedListId : null;
-        const game = id && typeof gameData !== 'undefined' ? gameData[id] : null;
-        const support = game && game.steamMedia ? game.steamMedia.controllerSupport : undefined;
-        const ctrl = knownController();
-        const show = !!ctrl && (support === 'full' || support === 'partial');
-        const sig = [show, support, ctrl && ctrl.kind, ctrl && ctrl.connected].join('|');
-        if (sig === ctrlSig) return;
-        ctrlSig = sig;
-
-        ctrlBtn.hidden = !show;
-        if (!show) return;
-        ctrlBtn.dataset.level = support;
-        ctrlBtn.title = `${support === 'full' ? 'Full' : 'Partial'} controller support`;
-        ctrlBtn.dataset.kind = ctrl.kind;
-        ctrlBtn.dataset.connected = ctrl.connected ? '1' : '';
-    }
-    ctrlBtn.addEventListener('click', () => {
-        if (menu && menu.owner === 'ctrl') { closeMenu(); return; }
-        const level = ctrlBtn.dataset.level === 'full' ? 'Full' : 'Partial';
-        const r = ctrlBtn.getBoundingClientRect();
-        showMenu({
-            owner: 'ctrl',
-            x: r.left,
-            y: r.bottom + 8,
-            ignore: ctrlBtn,
-            head: {
-                title: `${level} controller support`,
-                sub: `Steam lists this game \u00b7 your ${ctrlBtn.dataset.kind || 'controller'} ${ctrlBtn.dataset.connected ? 'is connected' : 'was last used'}`,
-            },
-            items: [],
-        });
-    });
-    setInterval(syncController, 400);
 
     // ======================================================================
     // Settings -> Look: interface style + launcher logo

@@ -109,7 +109,7 @@
     .hb-check small { display: block; color: var(--muted); font-weight: 500; font-size: .76rem; margin-top: 2px; }
     .hb-note { font-size: .78rem; color: var(--muted); }
 
-    /* Centre the icon in every icon button on the game page (controller, launch options, link, folder).
+    /* Centre the icon in every icon button on the game page (launch options, link, folder).
        The buttons hide their text label, but the hidden text and the gap next to the icon still take up room, which pushes the icon off-centre. */
     html[data-ui="modern"] .dp-management-actions .dash-btn {
         display: inline-flex !important; align-items: center !important; justify-content: center !important;
