@@ -158,7 +158,7 @@
     /* ------------------------------------------------------------------ Add game chooser */
     let pop = null;
     function closePop() { if (pop) { pop.remove(); pop = null; } }
-    document.addEventListener('mousedown', (e) => { if (pop && !pop.contains(e.target) && !e.target.closest('#addBtn')) closePop(); }, true);
+    document.addEventListener('mousedown', (e) => { if (pop && !pop.contains(e.target) && !e.target.closest('#addBtn, #sidebarAddBtn')) closePop(); }, true);
 
     function showAddChooser(anchor) {
         closePop();
@@ -176,7 +176,7 @@
 
     // Capture phase on the document: runs before the button's own handler in renderer.js, which we replace.
     document.addEventListener('click', (e) => {
-        const btn = e.target.closest && e.target.closest('#addBtn');
+        const btn = e.target.closest && e.target.closest('#addBtn, #sidebarAddBtn');
         if (!btn) return;
         e.stopPropagation(); e.preventDefault();
         if (pop) closePop(); else showAddChooser(btn);
@@ -457,8 +457,12 @@
     document.addEventListener('hb-game-selected', applyPill);
 
     let upBusy = false;
+    let refreshPending = false;
     async function refreshUpdates() {
-        if (upBusy) return;
+        if (upBusy) {
+            refreshPending = true;
+            return;
+        }
         upBusy = true;
         try {
             const ids = [...new Set(Object.keys(gd()).map(k => steamAppIdFor(gd()[k])).filter(Boolean))];
@@ -469,6 +473,10 @@
             console.warn('Could not refresh Steam install/update status:', e);
         } finally {
             upBusy = false;
+            if (refreshPending) {
+                refreshPending = false;
+                refreshUpdates();
+            }
         }
     }
     const anyUpdating = () => Object.values(upStatus).some(s => s && s.state === 'updating');

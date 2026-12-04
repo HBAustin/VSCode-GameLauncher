@@ -749,7 +749,7 @@ html[data-ui="modern"] body:not(.full-screen-preview) .content-wrapper.list-mode
    ========================================================================== */
 html[data-ui="modern"] body.full-screen-mode:not(.full-screen-preview) {
     padding: 18px clamp(20px, 3.8vw, 54px) 12px;
-    background: #14121f !important;
+    background: var(--bg) !important;
 }
 
 html[data-ui="modern"] body.full-screen-mode:not(.full-screen-preview) #appHeader {

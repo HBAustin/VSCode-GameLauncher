@@ -240,7 +240,9 @@ ipcMain.on('set-fullscreen', (event, shouldBeFullScreen) => {
 
 // Themes still request a material through this channel; glass-main.js decides how to apply it.
 ipcMain.on('set-window-material', (event, material) => {
-    glass.applyThemeMaterial(win, material);
+    [win, pickerWin].forEach((target) => {
+        if (target && !target.isDestroyed()) glass.applyThemeMaterial(target, material);
+    });
 });
 
 ipcMain.on('game-context-menu-action', (event, action) => {
@@ -712,8 +714,13 @@ ipcMain.handle('get-settings', async () => loadSettings());
 
 ipcMain.handle('save-settings', async (event, settings) => {
     const success = saveSettings(settings);
-    if (success && win && !win.isDestroyed()) {
-        win.webContents.send('settings-updated', settings);
+    if (success) {
+        if (win && !win.isDestroyed() && event.sender !== win.webContents) {
+            win.webContents.send('settings-updated', settings);
+        }
+        if (pickerWin && !pickerWin.isDestroyed() && event.sender !== pickerWin.webContents) {
+            pickerWin.webContents.send('settings-updated', settings);
+        }
     }
     return { success };
 });

@@ -178,6 +178,12 @@ html[data-ui="modern"] #topbarCard {
     border-radius: 6px;
 }
 
+html[data-ui="modern"] body:not(.full-screen-mode) #topbarCard {
+    flex: 0 1 300px;
+    width: min(300px, 58%);
+    max-width: 300px;
+}
+
 html[data-ui="modern"] #topbarCard #librarySearch {
     height: 32px;
     background-color: transparent;
@@ -2326,8 +2332,8 @@ html[data-ui="modern"] body.full-screen-mode:not(.full-screen-preview).controlle
     justify-content: flex-end;
     gap: clamp(16px, 2.4vw, 36px);
     transform: none;
-    color: #f2f3f5;
-    background: rgba(22, 24, 27, 0.96);
+    color: var(--text);
+    background: var(--shell-soft);
     border: 0;
     border-top: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 0;
@@ -2342,7 +2348,7 @@ html[data-ui="modern"] body.full-screen-mode:not(.full-screen-preview).controlle
     align-items: center;
     gap: 12px;
     margin-right: auto;
-    color: rgba(255, 255, 255, 0.82);
+    color: var(--muted);
 }
 
 html[data-ui="modern"] body.full-screen-mode:not(.full-screen-preview).controller-mode .footer-brand svg {
@@ -2363,7 +2369,7 @@ html[data-ui="modern"] body.full-screen-mode:not(.full-screen-preview).controlle
 
 html[data-ui="modern"] body.full-screen-mode:not(.full-screen-preview).controller-mode .footer .glyph-item {
     gap: 9px;
-    color: #f2f3f5;
+    color: var(--text);
     font-size: 0.72rem;
     font-weight: 750;
     letter-spacing: 0.06em;

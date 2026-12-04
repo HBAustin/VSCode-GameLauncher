@@ -22,14 +22,16 @@
         :root {
             --wc-btn-w: 34px;          /* button width */
             --wc-btn-h: 30px;          /* button height */
+            --wc-fs-btn-w: 30px;
+            --wc-fs-btn-h: 26px;
             --wc-radius: 8px;          /* corner radius: 0 = square, 15px = round */
             --wc-gap: 6px;             /* space between buttons */
             --wc-edge: 12px;           /* space between the buttons and the window edge */
             --wc-icon: 12px;           /* icon size */
             --wc-icon-weight: 1.3;     /* icon line thickness */
-            --wc-bg: rgba(255,255,255,.06);
-            --wc-bg-hover: rgba(255,255,255,.14);
-            --wc-border: var(--stroke, rgba(255,255,255,.08));
+            --wc-bg: var(--shell-soft, rgba(255,255,255,.06));
+            --wc-bg-hover: var(--shell-raised, rgba(255,255,255,.14));
+            --wc-border: var(--shell-line, var(--stroke, rgba(255,255,255,.08)));
             --wc-close-bg-hover: #e5383b;     /* close button hover colour */
             --wc-close-icon-hover: #ffffff;
         }`;
@@ -74,7 +76,7 @@
         /* the existing Full Screen button keeps its own icon; only its size and shape follow the settings above */
         #winControls #fullScreenBtn {
             position: static !important; transform: none !important; margin: 0 !important;
-            width: var(--wc-btn-w); min-width: 0; height: var(--wc-btn-h); min-height: 0; padding: 0 !important;
+            width: var(--wc-fs-btn-w); min-width: 0; height: var(--wc-fs-btn-h); min-height: 0; padding: 0 !important;
             border-radius: var(--wc-radius); box-sizing: border-box; flex: none;
             display: inline-flex; align-items: center; justify-content: center;
         }

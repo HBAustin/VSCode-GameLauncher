@@ -147,7 +147,14 @@ function updatePlayButton(game) {
 }
 
 function ensureSelectedGameVisible() {
-    if (!selectedListId || sortedIds.includes(selectedListId)) return;
+    if (selectedListId && sortedIds.includes(selectedListId)) {
+        const selectedCard = document.getElementById(selectedListId);
+        if (selectedCard?.getClientRects().length) {
+            selectedCard.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+        return;
+    }
+    if (!selectedListId) return;
     if (sortedIds.length) {
         selectListItem(sortedIds[0]);
     } else {
@@ -220,6 +227,7 @@ function mergeSteamLibrary(games) {
 
     let added = 0;
     let linked = 0;
+    const addedIds = [];
     for (const steamGame of games) {
         const appId = String(steamGame.appId);
         const gameName = String(steamGame.name || '').trim();
@@ -268,11 +276,14 @@ function mergeSteamLibrary(games) {
         };
         byAppId.set(appId, id);
         byName.set(normalizeSteamName(gameName), id);
+        addedIds.push(id);
         added++;
     }
     saveToDisk();
     renderLibrary();
-    if (selectedListId && gameData[selectedListId]) selectListItem(selectedListId);
+    const newSelectionId = addedIds.slice().reverse().find(id => sortedIds.includes(id));
+    const nextSelectionId = newSelectionId || (sortedIds.includes(selectedListId) ? selectedListId : null);
+    if (nextSelectionId) selectListItem(nextSelectionId);
     document.dispatchEvent(new Event('hb-library-loaded'));
     return { added, linked };
 }
@@ -402,7 +413,7 @@ const coverObserver = typeof IntersectionObserver === 'function'
         entries.forEach(({ target, isIntersecting }) => {
             const imagePath = target.dataset.coverPath;
             if (!isIntersecting || !target.isConnected || !imagePath) return;
-            target.style.backgroundImage = `url('${artworkUrl(imagePath)}')`;
+            target.style.backgroundImage = `url('${artworkUrl(imagePath, true)}')`;
             coverObserver.unobserve(target);
         });
     }, { root: library, rootMargin: '180px' })
@@ -440,7 +451,15 @@ function ensureSettingsDefaults(settings) {
 
 async function loadSettings() {
     try {
-        const loaded = await ipcRenderer.invoke('get-settings');
+        const loaded = (await ipcRenderer.invoke('get-settings')) || {};
+        const preset = await ipcRenderer.invoke('get-theme-preset', loaded.theme || 'dark');
+        if (loaded.theme === 'custom') {
+            loaded.customColors = { ...(preset.colors || {}), ...(loaded.customColors || {}) };
+            loaded.customFonts = { ...(preset.fonts || {}), ...(loaded.customFonts || {}) };
+        } else {
+            loaded.customColors = { ...(preset.colors || {}) };
+            loaded.customFonts = { ...(preset.fonts || {}) };
+        }
         currentSettings = ensureSettingsDefaults(loaded);
         applySettings(currentSettings);
         updateColorInputs(); // Populate DOM input fields upon initial load
@@ -460,11 +479,7 @@ const applySettings = (settings) => {
     const root = document.documentElement;
     const colors = settings.customColors || {};
     
-    if (process.platform === 'darwin') {
-        root.style.setProperty('--bg', 'rgba(12, 12, 12, 0.65)');
-    } else if (colors.background) {
-        root.style.setProperty('--bg', colors.background);
-    }
+    if (colors.background) root.style.setProperty('--bg', colors.background);
 
     if (colors.surface) root.style.setProperty('--card-bg', colors.surface);
     if (colors.text) root.style.setProperty('--text', colors.text);
@@ -491,16 +506,13 @@ const applySettings = (settings) => {
     applyHeroLogoSettings();
 
     try {
-        const bg = (colors.background || getComputedStyle(root).getPropertyValue('--bg') || '#000').trim();
-        const surface = (colors.surface || getComputedStyle(root).getPropertyValue('--card-bg') || '#111').trim();
-        const isPreset = settings.theme && settings.theme !== 'custom';
-        const headerColor = isPreset
-            ? getAutoHeaderTextColor(surface || bg)
-            : (colors.text || getComputedStyle(root).getPropertyValue('--text') || '#ffffff').trim();
+        const headerColor = (colors.text || getComputedStyle(root).getPropertyValue('--text') || '#ffffff').trim();
         // Text colours are applied by CSS from this variable (see the "Theme text colour" block in index.html),
         // not as inline styles on every element. Buttons filled with the accent colour keep --accent-contrast.
         root.style.setProperty('--header-text', headerColor);
-        root.style.setProperty('--card-bg-hover', 'rgba(255,255,255,0.12)');
+        root.style.setProperty('--stroke', 'color-mix(in srgb, var(--text) 9%, transparent)');
+        root.style.setProperty('--stroke-strong', 'color-mix(in srgb, var(--text) 18%, transparent)');
+        root.style.setProperty('--card-bg-hover', 'color-mix(in srgb, var(--card-bg) 88%, var(--text) 12%)');
     } catch (e) { console.error('Error computing derived theme colors:', e); }
     document.dispatchEvent(new Event('hb-settings-applied'));
 };
@@ -531,13 +543,6 @@ function getLuminance({ r, g, b }) {
         return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
     });
     return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
-}
-
-function getAutoHeaderTextColor(surfaceCss) {
-    const lum = getLuminance(parseColor(surfaceCss));
-    if (lum < 0.25) return '#ffffff';
-    if (lum < 0.7) return '#888888';
-    return '#000000';
 }
 
 function escapeHtml(value) {
@@ -873,7 +878,6 @@ const saveSettings = async (closeAfterSave = true) => {
 
         const result = await ipcRenderer.invoke('save-settings', safeSettings);
         if (result && result.success) {
-            currentSettings = ensureSettingsDefaults(safeSettings);
             applySettings(currentSettings);
             updateSettingsSaveStatus('Saved');
             if (closeAfterSave) closeModal();
@@ -1820,7 +1824,11 @@ const selectListItem = (id) => {
     document.dispatchEvent(new Event('hb-game-selected'));
     
     document.querySelectorAll('.game-card').forEach(c => c.classList.remove('list-selected'));
-    document.getElementById(id)?.classList.add('list-selected');
+    const selectedCard = document.getElementById(id);
+    selectedCard?.classList.add('list-selected');
+    if (selectedCard?.getClientRects().length) {
+        selectedCard.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
 
     document.getElementById('dp-empty-state').style.display = 'none';
     const dpContent = document.getElementById('dp-content-state');
@@ -1976,7 +1984,7 @@ function renderLibrary() {
         library.appendChild(card);
         if (viewMode === 'grid' && d.cover) {
             if (coverObserver) coverObserver.observe(card);
-            else card.style.backgroundImage = `url('${artworkUrl(d.cover)}')`;
+            else card.style.backgroundImage = `url('${artworkUrl(d.cover, true)}')`;
         }
     });
 
@@ -2192,6 +2200,7 @@ function addGameToLibrary({ id, name, path, cover, icon, logo, background, folde
     saveToDisk();
     renderLibrary();
     selectListItem(id);
+    document.dispatchEvent(new Event('hb-library-loaded'));
 }
 
 ipcRenderer.on('add-game-confirmed', (event, newGameObj) => {

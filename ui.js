@@ -150,10 +150,12 @@
 
         const cs = getComputedStyle(root);
         const bg = cs.getPropertyValue('--bg').trim();
+        const card = cs.getPropertyValue('--card-bg').trim();
         const text = cs.getPropertyValue('--text').trim();
         const sig = [
             id,
             bg,
+            card,
             text,
             dynAccentRGB ? dynAccentRGB.join(',') : '',
             dynArtworkRGB ? dynArtworkRGB.join(',') : ''
@@ -172,10 +174,10 @@
             isLightTheme = contrastRatio(surface, darkText) >= contrastRatio(surface, lightText);
             onSurface = isLightTheme ? '#15151a' : '#f2f3f5';
         } else {
-            isLightTheme = lum(parseColor(text, [0, 0, 0])) < 0.35; // dark text means a light theme
-            const c = parseColor(bg, isLightTheme ? [244, 244, 247] : [18, 18, 20]);
-            surface = isLightTheme ? mix(c, [255, 255, 255], 0.55) : mix(c, [8, 8, 12], 0.5);
-            onSurface = isLightTheme ? '#15151a' : '#f2f3f5';
+            const background = parseColor(bg, [18, 18, 20]);
+            surface = parseColor(card || bg, background);
+            isLightTheme = lum(surface) > 0.179;
+            onSurface = text || (isLightTheme ? '#15151a' : '#f2f3f5');
         }
         root.dataset.themeAppearance = isLightTheme ? 'light' : 'dark';
         root.style.setProperty('--m-surface', `rgb(${surface.join(',')})`);
@@ -482,7 +484,6 @@
     });
     const sidebarAdd = document.getElementById('sidebarAddBtn');
     const sidebarSettings = document.getElementById('sidebarSettingsBtn');
-    sidebarAdd?.addEventListener('click', () => document.getElementById('addBtn')?.click());
     sidebarSettings?.addEventListener('click', () => document.getElementById('settingsBtn')?.click());
     if (library) {
         new MutationObserver(updateLabel).observe(library, { childList: true });
