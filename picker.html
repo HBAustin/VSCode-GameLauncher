@@ -422,11 +422,191 @@
         .glyph.a:not(.ps-cross)::after { content: "A"; }
         .glyph.b:not(.ps-circle)::after { content: "B"; }
 
-        /* Minimal interface style: flatter, no glow */
+        /* Picker surface */
+        body {
+            position: relative;
+            background:
+                radial-gradient(720px 440px at 92% -12%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
+                linear-gradient(155deg, color-mix(in srgb, var(--surface) 94%, #000000), var(--surface)) !important;
+        }
+        .titlebar {
+            min-height: 112px;
+            gap: 15px;
+            padding: 31px 28px 16px;
+            border-bottom: 1px solid var(--stroke);
+        }
+        html[data-os^="mac"] .titlebar { padding-left: 92px; }
+        html[data-os^="win"] .titlebar { padding-right: 158px; }
+        .titlebar-text { display: flex; flex-direction: column; gap: 2px; }
+        .section-kicker {
+            margin: 0;
+            color: var(--accent);
+            font-size: 0.67rem;
+            font-weight: 800;
+            letter-spacing: 0.15em;
+            line-height: 1.25;
+            text-transform: uppercase;
+        }
+        .titlebar h2 { margin: 3px 0 0; font-size: 1.42rem; font-weight: 780; letter-spacing: -0.035em; }
+        .subtitle { margin: 1px 0 0; color: var(--muted); font-size: 0.82rem; }
+        .content { width: min(1120px, 100%); margin: 0 auto; padding: 20px 28px 34px; }
+        .search-card {
+            display: block;
+            padding: 15px;
+            background: color-mix(in srgb, var(--on-surface) 4%, transparent);
+            border: 1px solid var(--stroke);
+            border-radius: var(--r-1);
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.16), inset 0 1px 0 color-mix(in srgb, var(--on-surface) 6%, transparent);
+        }
+        .search-controls { display: flex; align-items: center; gap: 9px; }
+        .search-field .ico { left: 15px; width: 17px; height: 17px; color: var(--muted); }
+        #searchInput {
+            height: 48px;
+            padding-left: 43px;
+            background: color-mix(in srgb, var(--surface) 75%, transparent);
+            border-color: var(--stroke-strong);
+            border-radius: var(--r-3);
+            font-size: 0.9rem;
+        }
+        #searchInput:focus {
+            background: color-mix(in srgb, var(--surface) 90%, transparent);
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+        }
+        .btn {
+            height: 48px;
+            padding: 0 16px;
+            background: color-mix(in srgb, var(--on-surface) 6%, transparent);
+            border-radius: var(--r-3);
+            font-size: 0.83rem;
+            font-weight: 700;
+        }
+        .btn:hover { background: color-mix(in srgb, var(--on-surface) 11%, transparent); border-color: var(--stroke-strong); }
+        .btn.primary {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            min-width: 142px;
+            background: var(--accent);
+            box-shadow: 0 7px 20px color-mix(in srgb, var(--accent) 24%, transparent);
+        }
+        .btn.primary:hover { filter: brightness(1.06); background: var(--accent); }
+        .btn.primary svg, .browse-btn svg { width: 16px; height: 16px; }
+        .browse-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+        .status {
+            width: fit-content;
+            min-height: 32px;
+            margin: 14px 2px 8px;
+            padding: 7px 11px;
+            color: var(--muted);
+            background: color-mix(in srgb, var(--on-surface) 4%, transparent);
+            border: 1px solid var(--stroke);
+            border-radius: 999px;
+            font-size: 0.77rem;
+        }
+        .status[data-state="loading"] { color: var(--on-surface); }
+        .status[data-state="error"] { color: #ff8585; border-color: color-mix(in srgb, #ff5555 35%, transparent); }
+        .current {
+            gap: 14px;
+            margin: 12px 0 20px;
+            padding: 11px 14px;
+            background: color-mix(in srgb, var(--accent) 7%, var(--on-surface) 2%);
+            border-color: color-mix(in srgb, var(--accent) 24%, var(--stroke));
+            border-radius: var(--r-2);
+        }
+        .current-preview { width: 112px; height: 63px; aspect-ratio: auto; border-radius: 10px; }
+        .current[data-type="cover"] .current-preview { width: 43px; height: 64px; }
+        .current[data-type="icon"] .current-preview { width: 64px; height: 64px; }
+        .current[data-type="logo"] .current-preview { background-size: contain; }
+        .current-text { gap: 4px; }
+        .current-text strong { font-size: 0.84rem; }
+        .current-text span { font-size: 0.76rem; }
+        #resultsSection:has(#results:empty) { display: none; }
+        #gameMatches { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+        .search-result {
+            min-height: 62px;
+            padding: 10px 14px 10px 11px;
+            background: color-mix(in srgb, var(--on-surface) 4%, transparent);
+            border-radius: var(--r-3);
+        }
+        .search-result:hover,
+        body.controller-mode .search-result.focused,
+        .search-result:focus-visible {
+            background: color-mix(in srgb, var(--accent) 10%, transparent);
+            border-color: color-mix(in srgb, var(--accent) 48%, var(--stroke));
+        }
+        #results { margin-top: 0; }
+        #results.grid-mode { gap: 12px; }
+        #results[data-type="cover"] { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+        #results[data-type="icon"] { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); }
+        #results[data-type="background"],
+        #results[data-type="logo"] { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+        .grid-item {
+            background-color: color-mix(in srgb, var(--on-surface) 5%, transparent);
+            border-color: var(--stroke);
+            border-radius: var(--r-3);
+            box-shadow: 0 7px 20px rgba(0, 0, 0, 0.13);
+        }
+        .grid-item::after {
+            left: 9px;
+            right: 9px;
+            bottom: 9px;
+            padding: 8px 10px;
+            content: "Apply artwork";
+            background: color-mix(in srgb, var(--surface) 86%, transparent);
+            border: 1px solid color-mix(in srgb, var(--on-surface) 18%, transparent);
+            color: var(--on-surface);
+            border-radius: 9px;
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+        }
+        .grid-item:hover,
+        body.controller-mode .grid-item.focused {
+            transform: translateY(-2px);
+            border-color: color-mix(in srgb, var(--accent) 72%, var(--stroke));
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28), 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+        }
+        .empty {
+            gap: 8px;
+            padding: 26px 18px;
+            background: color-mix(in srgb, var(--on-surface) 2%, transparent);
+            border-color: var(--stroke);
+            border-radius: var(--r-2);
+            font-size: 0.82rem;
+        }
+        .empty .badge { width: 42px; height: 42px; border-radius: 14px; }
+        .empty .badge svg { width: 20px; height: 20px; }
+        .empty strong { font-size: 0.9rem; }
+        .picker-footer {
+            gap: 22px;
+            padding: 8px 18px;
+            background: color-mix(in srgb, var(--surface) 88%, transparent);
+            border-color: var(--stroke-strong);
+            border-radius: 16px;
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+        }
+        .glyph-item { gap: 8px; color: var(--on-surface); font-size: 0.78rem; }
+        .glyph { width: 24px; height: 24px; font-size: 0.72rem; color: var(--accent-contrast); background: var(--accent); }
+        body.controller-mode .picker-footer { bottom: 14px; }
+        html[data-ui="classic"] .search-card { background: color-mix(in srgb, var(--on-surface) 3%, transparent); }
         html[data-ui="classic"] .btn.primary { box-shadow: none; }
         html[data-ui="classic"] .grid-item:hover { transform: none; box-shadow: none; }
-        html[data-ui="classic"] .search-card { background: transparent; }
-
+        @media (max-width: 680px) {
+            .titlebar { min-height: 98px; padding: 28px 18px 13px; }
+            html[data-os^="mac"] .titlebar { padding-left: 78px; }
+            html[data-os^="win"] .titlebar { padding-right: 138px; }
+            .titlebar h2 { font-size: 1.2rem; }
+            .content { padding: 14px 16px 28px; }
+            .search-card { padding: 12px; }
+            .search-controls { flex-wrap: wrap; }
+            .search-field { flex: 1 1 100%; }
+            .btn { flex: 1; }
+            .btn.primary { min-width: 0; }
+            #results[data-type="cover"] { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
+            #results[data-type="background"],
+            #results[data-type="logo"] { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+        }
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
         }
@@ -441,24 +621,41 @@
     </header>
 
     <main class="content">
-        <section class="search-card">
-            <div class="search-field">
-                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                <input id="searchInput" type="search" placeholder="Search SteamGridDB...">
+        <section class="search-card" aria-label="Find artwork">
+            <div class="search-controls">
+                <div class="search-field">
+                    <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    <input id="searchInput" type="search" placeholder="Search SteamGridDB..." aria-label="Search SteamGridDB">
+                </div>
+                <button id="searchBtn" class="btn primary" type="button">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    <span>Search artwork</span>
+                </button>
+                <button id="chooseBtn" class="btn browse-btn" type="button" onclick="chooseLocalAsset()">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5h6l2 2H21v9.2a1.8 1.8 0 0 1-1.8 1.8H4.8A1.8 1.8 0 0 1 3 18.7V7.5Z"/><path d="M3 7.5V5.8A1.8 1.8 0 0 1 4.8 4h4.4l2 2H19"/></svg>
+                    <span>Browse files</span>
+                </button>
             </div>
-            <button id="searchBtn" class="btn primary" type="button">Search</button>
-            <button id="chooseBtn" class="btn" type="button" onclick="chooseLocalAsset()">Browse files</button>
         </section>
 
-        <div id="statusText" class="status" data-state="info">Initializing...</div>
+        <div id="statusText" class="status" data-state="info" role="status" aria-live="polite">Initializing...</div>
 
         <section id="currentAsset" class="current" hidden>
             <div id="currentPreview" class="current-preview"></div>
-            <div class="current-text"><strong id="currentLabel">Current artwork</strong><span>Pick a new one below to replace it.</span></div>
+            <div class="current-text">
+                <p class="section-kicker">Currently applied</p>
+                <strong id="currentLabel">Current artwork</strong>
+                <span>Choose an option below to replace it.</span>
+            </div>
         </section>
 
-        <div id="gameMatches"></div>
-        <div id="results"></div>
+        <section aria-label="Game matches">
+            <div id="gameMatches"></div>
+        </section>
+
+        <section id="resultsSection" aria-label="Artwork options">
+            <div id="results"></div>
+        </section>
     </main>
 
     <div id="busy" class="busy" hidden>
@@ -563,36 +760,46 @@
         }
         const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
         const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-        const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 
-        async function applyTheme() {
+        async function applyTheme(updatedSettings) {
             const root = document.documentElement;
-            let settings = {};
-            try { settings = (await ipcRenderer.invoke('get-settings')) || {}; } catch (_) {}
+            let settings = updatedSettings || {};
+            if (!updatedSettings) {
+                try {
+                    settings = (await ipcRenderer.invoke('get-settings')) || {};
+                    const preset = await ipcRenderer.invoke('get-theme-preset', settings.theme || 'dark');
+                    settings.customColors = settings.theme === 'custom'
+                        ? { ...(preset.colors || {}), ...(settings.customColors || {}) }
+                        : { ...(preset.colors || {}) };
+                } catch (error) {
+                    console.error('Could not load artwork picker theme:', error);
+                }
+            }
             const colors = settings.customColors || {};
             const theme = settings.theme || 'dark';
 
             const accent = theme === 'dynamic' ? '#fc9677' : (colors.accent || '#fc9677');
-            const bg = process.platform === 'darwin' ? 'rgba(12, 12, 12, 0.65)' : (colors.background || 'rgba(12, 12, 12, 0.65)');
+            const bg = colors.background || 'rgba(12, 12, 12, 0.65)';
             const text = colors.text || '#ffffff';
             root.style.setProperty('--accent', accent);
             root.style.setProperty('--accent-contrast', lum(parseColor(accent)) > 0.179 ? '#111111' : '#ffffff');
             root.style.setProperty('--bg', bg);
             root.style.setProperty('--text', text);
 
-            // Opaque panel colour from the theme (same rule as the launcher)
+            // Use the theme's declared surface and text colors, matching the launcher.
             let surface;
-            let onSurface = '#f2f3f5';
+            let onSurface;
             if (theme === 'dynamic') {
                 surface = [11, 11, 15];
+                onSurface = '#f2f3f5';
             } else {
-                const light = lum(parseColor(text, [0, 0, 0])) < 0.35; // dark text means a light theme
-                const c = parseColor(bg, light ? [244, 244, 247] : [18, 18, 20]);
-                surface = light ? mix(c, [255, 255, 255], 0.55) : mix(c, [8, 8, 12], 0.5);
-                if (light) onSurface = '#15151a';
+                const background = parseColor(bg, [18, 18, 20]);
+                surface = parseColor(colors.surface || bg, background);
+                onSurface = text;
             }
             root.style.setProperty('--surface', `rgb(${surface.join(',')})`);
             root.style.setProperty('--on-surface', onSurface);
+            root.style.colorScheme = lum(surface) > 0.179 ? 'light' : 'dark';
 
             // Native glass (acrylic / Liquid Glass) set up by main.js for this window
             try {
@@ -603,6 +810,7 @@
             } catch (_) {}
         }
         applyTheme();
+        ipcRenderer.on('settings-updated', (event, settings) => applyTheme(settings));
 
         // ------------------------------------------------------------------
         // Current artwork preview
